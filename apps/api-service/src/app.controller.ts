@@ -2,7 +2,11 @@ import { BadRequestException, Body, Controller, Get, Inject, Post, Query, Req, U
 import { AppService, type IngestPayload } from "./app.service";
 import { AuthGuard, Roles } from "./auth.guard";
 import { cacheGetOrSet } from "./lib/cache";
-import { generateCopilotBriefing } from "./lib/copilot";
+import {
+  copilotBriefingBodySchema,
+  generateCopilotBriefing,
+  listRecentCopilotBriefings,
+} from "./lib/copilot";
 
 @Controller()
 export class AppController {
@@ -42,36 +46,38 @@ export class AppController {
   @Roles("liquidity-manager", "recon-analyst", "settlements-specialist", "risk-controller")
   @Post("api/copilot/briefing")
   async copilotBriefing(
-    @Body() body: Record<string, unknown>,
+    @Body() body: unknown,
     @Req() req: { user?: { id?: unknown } },
   ) {
-    const query = typeof body.query === "string" ? body.query.trim() : "";
-    if (!query) {
-      throw new BadRequestException("query is required");
+    const parsed = copilotBriefingBodySchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? "Invalid request body");
     }
-    const metricsRaw = body.context_metrics ?? body.contextMetrics;
-    const contextMetrics =
-      metricsRaw && typeof metricsRaw === "object" && !Array.isArray(metricsRaw)
-        ? (metricsRaw as Record<string, unknown>)
-        : {};
-    const topKRaw = body.top_k ?? body.topK;
-    const topK =
-      typeof topKRaw === "number"
-        ? topKRaw
-        : typeof topKRaw === "string"
-          ? Number.parseInt(topKRaw, 10)
-          : 3;
-    const caseIdRaw = body.case_id ?? body.caseId;
-    const entityIdRaw = body.entity_id ?? body.entityId;
+    const data = parsed.data;
     const userIdRaw = req.user?.id;
     return generateCopilotBriefing({
-      query,
-      contextMetrics,
-      topK: Number.isFinite(topK) ? topK : 3,
-      caseId: typeof caseIdRaw === "string" ? caseIdRaw : null,
-      entityId: typeof entityIdRaw === "string" ? entityIdRaw : null,
+      query: data.query,
+      contextMetrics: data.context_metrics ?? data.contextMetrics ?? {},
+      topK: data.top_k ?? data.topK,
+      caseId: data.case_id ?? data.caseId ?? null,
+      entityId: data.entity_id ?? data.entityId ?? null,
       userId: typeof userIdRaw === "string" && userIdRaw.length > 0 ? userIdRaw : null,
     });
+  }
+
+  @UseGuards(AuthGuard)
+  @Roles("liquidity-manager", "recon-analyst", "settlements-specialist", "risk-controller")
+  @Get("api/copilot/briefings")
+  async copilotBriefings(
+    @Req() req: { user?: { id?: unknown } },
+    @Query("limit") limitRaw?: string,
+  ) {
+    const parsedLimit = Number.parseInt(limitRaw ?? "10", 10);
+    const limit = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 10, 1), 50);
+    const userIdRaw = req.user?.id;
+    const userId = typeof userIdRaw === "string" && userIdRaw.length > 0 ? userIdRaw : null;
+    const briefings = await listRecentCopilotBriefings({ userId, limit });
+    return { briefings };
   }
 
   @UseGuards(AuthGuard)

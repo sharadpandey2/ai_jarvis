@@ -1,45 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { env } from "@Cash-Liquidity/env/web";
-import {
-  BrainCircuit,
-  CheckCircle2,
-  History,
-  Loader2,
-  Send,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
-import { toast } from "sonner";
-import { RECON_COPILOT_BRIEF } from "@/features/reconciliation/data";
-import { RISK_COPILOT_BRIEF } from "@/features/risk/data";
-import { SETTLEMENTS_COPILOT_BRIEF } from "@/features/settlements/data";
-import { TREASURY_COPILOT_BRIEF } from "@/features/treasury/data";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BrainCircuit } from "lucide-react";
 import { useWorkspaceState } from "@/hooks/use-workspace-state";
-import { readStoredRole, type TreasuryRoleId } from "@/lib/role-access";
-import { buildSharedSeed, type SavedBriefing } from "@/lib/workspace-model";
+import { buildCopilotMetrics } from "@/lib/copilot-metrics";
+import {
+  TREASURY_ROLES,
+  readStoredRole,
+  type TreasuryRoleId,
+} from "@/lib/role-access";
+import {
+  buildLiquiditySeed,
+  buildReconciliationSeed,
+  buildRiskSeed,
+  buildSettlementsSeed,
+  type WorkspaceKey,
+} from "@/lib/workspace-model";
 
-const BRIEFS: Record<
-  TreasuryRoleId,
-  { title: string; summary: string; actions: string[] }
-> = {
-  "liquidity-manager": TREASURY_COPILOT_BRIEF,
-  "recon-analyst": RECON_COPILOT_BRIEF,
-  "settlements-specialist": SETTLEMENTS_COPILOT_BRIEF,
-  "risk-controller": RISK_COPILOT_BRIEF,
-};
+interface CopilotCitation {
+  sop_id: string;
+  title: string;
+  excerpt: string;
+  similarity: number;
+  source: string;
+}
 
-interface CopilotBriefingResponse {
+interface CopilotResult {
   briefing_id: string;
   briefing: string;
-  citations: Array<{
-    sop_id: string;
-    title: string;
-    excerpt: string;
-    similarity: number;
-    source: string;
-  }>;
+  citations: CopilotCitation[];
   numeric_verification: {
     passed: boolean;
     verified_numbers: number[];
@@ -51,358 +40,254 @@ interface CopilotBriefingResponse {
   latency_ms: number;
 }
 
-const INITIAL_STATE = buildSharedSeed();
-
-function formatNumbers(values: number[]): string {
-  return values.length > 0 ? values.join(", ") : "none";
+interface RecentBriefing {
+  briefing_id: string;
+  query: string;
+  response: string | null;
+  model_name: string | null;
+  guardrail_passed: boolean;
+  created_at: string;
 }
 
-function formatSavedAt(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+function seedForRole(role: TreasuryRoleId): unknown {
+  switch (role) {
+    case "liquidity-manager":
+      return buildLiquiditySeed();
+    case "recon-analyst":
+      return buildReconciliationSeed();
+    case "settlements-specialist":
+      return buildSettlementsSeed();
+    case "risk-controller":
+      return buildRiskSeed();
+  }
 }
 
 export function CopilotBrief() {
   const [role, setRole] = useState<TreasuryRoleId>("liquidity-manager");
-  const [query, setQuery] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [current, setCurrent] = useState<SavedBriefing | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const { state, apply } = useWorkspaceState("shared", INITIAL_STATE);
+  const [result, setResult] = useState<CopilotResult | null>(null);
+  const [history, setHistory] = useState<RecentBriefing[]>([]);
 
   useEffect(() => {
     const stored = readStoredRole();
     if (stored) setRole(stored);
   }, []);
 
-  const brief = BRIEFS[role];
-  const savedBriefings = state.briefings ?? [];
+  const workspace = TREASURY_ROLES[role].workspace as WorkspaceKey;
+  const fallback = useMemo(() => seedForRole(role), [role]);
+  const { state } = useWorkspaceState<unknown>(workspace, fallback);
+  const metrics = useMemo(() => buildCopilotMetrics(role, state), [role, state]);
+  const metricEntries = useMemo(() => Object.entries(metrics), [metrics]);
 
-  const generateBriefing = async () => {
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setError("Enter a question for the co-pilot.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    setSaveState("idle");
+  const loadHistory = useCallback(async () => {
     try {
-      const response = await fetch(`${env.NEXT_PUBLIC_SERVER_URL}/api/copilot/briefing`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: trimmed }),
-      });
-      const data = (await response.json().catch(() => null)) as
-        | CopilotBriefingResponse
-        | { message?: string; code?: string }
-        | null;
-      if (!response.ok) {
-        if (response.status === 401) {
+      const response = await fetch("/api/copilot/briefings", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { briefings?: RecentBriefing[] };
+      setHistory(Array.isArray(data.briefings) ? data.briefings.slice(0, 5) : []);
+    } catch {
+      // History is optional. Keep the last list on network errors.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory, role]);
+
+  const ask = useCallback(
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const query = question.trim();
+      if (!query || asking) return;
+      setAsking(true);
+      setError(null);
+      try {
+        const response = await fetch("/api/copilot/briefing", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, context_metrics: metrics }),
+        });
+        const data = (await response.json()) as CopilotResult | { error?: string };
+        if (!response.ok || !("briefing" in data)) {
           throw new Error(
-            "Sign in with a Neon Auth role account to generate a live briefing.",
+            "error" in data && data.error
+              ? data.error
+              : "Could not get a co-pilot answer.",
           );
         }
-        const message =
-          data && "message" in data && typeof data.message === "string" && data.message
-            ? data.message
-            : "The co-pilot could not create a briefing.";
-        throw new Error(message);
+        setResult(data);
+        setQuestion("");
+        void loadHistory();
+      } catch (caught) {
+        setError(
+          caught instanceof Error ? caught.message : "Could not get a co-pilot answer.",
+        );
+      } finally {
+        setAsking(false);
       }
-      if (!data || !("briefing" in data)) {
-        throw new Error("The co-pilot returned an empty answer.");
-      }
-
-      const savedAt = new Date().toISOString();
-      const next: SavedBriefing = {
-        briefingId: data.briefing_id,
-        query: trimmed,
-        briefing: data.briefing,
-        citations: data.citations.map((citation) => ({
-          sopId: citation.sop_id,
-          title: citation.title,
-          excerpt: citation.excerpt,
-          similarity: citation.similarity,
-          source: citation.source,
-        })),
-        numericVerification: {
-          passed: data.numeric_verification.passed,
-          verifiedNumbers: data.numeric_verification.verified_numbers,
-          ungroundedNumbers: data.numeric_verification.ungrounded_numbers,
-          policyAction: data.numeric_verification.policy_action,
-        },
-        modelName: data.model_name,
-        guardrailPassed: data.guardrail_passed,
-        latencyMs: data.latency_ms,
-        savedAt,
-        savedBy: "",
-      };
-      setCurrent(next);
-
-      setSaveState("saving");
-      const result = await apply("briefings.save", {
-        briefing_id: data.briefing_id,
-        query: trimmed,
-        briefing: data.briefing,
-        citations: data.citations,
-        numeric_verification: data.numeric_verification,
-        model_name: data.model_name,
-        guardrail_passed: data.guardrail_passed,
-        latency_ms: data.latency_ms,
-        saved_at: savedAt,
-      });
-      if (result.ok) {
-        setSaveState("saved");
-        toast.success("Briefing saved to the workspace", {
-          description: "The briefing, citations, and guardrail result are stored in the shared workspace.",
-        });
-      } else {
-        setSaveState("error");
-        toast.error(result.error);
-      }
-    } catch (caught) {
-      setCurrent(null);
-      setError(
-        caught instanceof Error ? caught.message : "The co-pilot could not create a briefing.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+    [asking, loadHistory, metrics, question],
+  );
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2">
-          <BrainCircuit className="h-4 w-4 text-sky-600" />
-          <h2 className="text-sm font-semibold text-slate-900">{brief.title}</h2>
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-slate-600">{brief.summary}</p>
-        <ul className="mt-3 space-y-1.5">
-          {brief.actions.map((action) => (
-            <li
-              key={action}
-              className="rounded-lg border border-sky-100 bg-sky-50/70 px-3 py-2 text-xs text-slate-700"
-            >
-              {action}
-            </li>
-          ))}
-        </ul>
-      </section>
+    <section className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
+      <div className="flex items-center gap-2">
+        <BrainCircuit className="h-4 w-4 text-sky-600" />
+        <h2 className="text-sm font-semibold text-slate-900">
+          Guardrailed SOP RAG Co-Pilot
+        </h2>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">
+        Read-only. Answers use only SOP text and the workspace numbers below.
+      </p>
 
-      <section className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2">
-          <BrainCircuit className="h-4 w-4 text-sky-600" />
-          <h2 className="text-sm font-semibold text-slate-900">
-            Ask the Guardrailed SOP Co-Pilot
-          </h2>
-        </div>
-        <p className="mt-1 text-xs text-slate-500">
-          Answers are drafts. They cite SOP documents and pass a numeric grounding check
-          before the co-pilot saves them.
+      <div className="mt-3">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+          Current workspace metrics
         </p>
-        <label
-          htmlFor="copilot-query"
-          className="mt-4 block text-xs font-medium text-slate-700"
-        >
-          Your question
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {metricEntries.length > 0 ? (
+            metricEntries.map(([key, value]) => (
+              <span
+                key={key}
+                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700"
+              >
+                {key}: {String(value)}
+              </span>
+            ))
+          ) : (
+            <span className="text-xs text-slate-500">No metrics yet.</span>
+          )}
+        </div>
+      </div>
+
+      <form onSubmit={ask} className="mt-4 space-y-2">
+        <label htmlFor="copilot-question" className="sr-only">
+          Ask the co-pilot
         </label>
         <textarea
-          id="copilot-query"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          rows={3}
-          placeholder="For example: What should treasury ops do when the intraday liquidity buffer is breached?"
-          className="mt-1.5 w-full rounded-lg border border-sky-100 bg-white/80 p-3 text-xs leading-relaxed text-slate-700 outline-none focus:border-sky-300"
+          id="copilot-question"
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          rows={2}
+          maxLength={2000}
+          placeholder="Ask about a liquidity rule, break, or next step..."
+          className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
         />
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-400">
+            {question.length}/2000
+          </span>
           <button
-            type="button"
-            disabled={submitting}
-            onClick={() => {
-              void generateBriefing();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-sky-500 to-pink-500 px-3 py-1.5 text-[11px] font-medium text-white shadow-md shadow-pink-200/60 hover:from-sky-400 hover:to-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
+            type="submit"
+            disabled={asking || question.trim().length === 0}
+            className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Send className="h-3.5 w-3.5" />
-            )}
-            {submitting ? "Generating..." : "Generate briefing"}
+            {asking ? "Working..." : "Ask co-pilot"}
           </button>
-          {saveState === "saving" && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              Saving to the workspace...
-            </span>
-          )}
-          {saveState === "saved" && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-              <CheckCircle2 className="h-3 w-3" />
-              Saved to the workspace
-            </span>
-          )}
-          {saveState === "error" && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600">
-              <ShieldAlert className="h-3 w-3" />
-              Not saved to the workspace
-            </span>
-          )}
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
-          >
-            {error}
-          </p>
-        )}
+      </form>
 
-        {current && (
-          <div className="mt-5 space-y-4 border-t border-sky-100 pt-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium ${
-                  current.guardrailPassed
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-rose-200 bg-rose-50 text-rose-700"
-                }`}
-              >
-                {current.guardrailPassed ? (
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                ) : (
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                )}
-                {current.guardrailPassed
-                  ? "Guardrail passed: numeric grounding verified"
-                  : "Guardrail blocked: ungrounded numbers found"}
-              </span>
-              <span className="rounded-md border border-sky-100 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-sky-700">
-                model: {current.modelName}
-              </span>
-              <span className="rounded-md border border-sky-100 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-sky-700">
-                {current.latencyMs} ms
-              </span>
-              <span className="rounded-md border border-sky-100 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-slate-500">
-                {current.briefingId}
-              </span>
-            </div>
+      {error ? (
+        <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          {error}
+        </p>
+      ) : null}
 
-            <div className="grid gap-2 text-[11px] text-slate-600 sm:grid-cols-3">
-              <div className="rounded-lg border border-sky-100 bg-white/70 p-2">
-                <p className="font-medium text-slate-700">Verified numbers</p>
-                <p className="mt-0.5 font-mono">
-                  {formatNumbers(current.numericVerification.verifiedNumbers)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-sky-100 bg-white/70 p-2">
-                <p className="font-medium text-slate-700">Ungrounded numbers</p>
-                <p className="mt-0.5 font-mono">
-                  {formatNumbers(current.numericVerification.ungroundedNumbers)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-sky-100 bg-white/70 p-2">
-                <p className="font-medium text-slate-700">Policy action</p>
-                <p className="mt-0.5 font-mono">
-                  {current.numericVerification.policyAction}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold text-slate-900">Draft briefing</h3>
-              <p className="mt-1.5 whitespace-pre-wrap rounded-lg border border-sky-100 bg-white/80 p-3 text-xs leading-relaxed text-slate-700">
-                {current.briefing}
-              </p>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold text-slate-900">
-                Citations ({current.citations.length})
-              </h3>
-              {current.citations.length === 0 ? (
-                <p className="mt-1.5 text-xs text-slate-500">No SOP citations were found.</p>
-              ) : (
-                <ul className="mt-2 space-y-2">
-                  {current.citations.map((citation) => (
-                    <li
-                      key={citation.sopId}
-                      className="rounded-lg border border-sky-100 bg-white/70 p-3 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">
-                          [{citation.sopId}] {citation.title}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md border border-sky-100 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-sky-700">
-                            {citation.source}
-                          </span>
-                          <span className="rounded-md border border-sky-100 bg-sky-50 px-2 py-0.5 font-mono text-[11px] text-slate-600">
-                            similarity {citation.similarity.toFixed(4)}
-                          </span>
-                        </span>
-                      </div>
-                      <p className="mt-1 text-slate-700">{citation.excerpt}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+      {result ? (
+        <div className="mt-4 space-y-3 rounded-lg border border-sky-100 bg-sky-50/70 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+              Draft only — human review
+            </span>
+            <span
+              className={
+                result.guardrail_passed
+                  ? "rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+                  : "rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700"
+              }
+            >
+              {result.guardrail_passed ? "Numbers verified" : "Blocked"}
+            </span>
+            <span className="ml-auto font-mono text-[11px] text-slate-500">
+              {result.model_name} · {result.latency_ms} ms
+            </span>
           </div>
-        )}
-      </section>
 
-      <section className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2">
-          <History className="h-4 w-4 text-sky-600" />
-          <h2 className="text-sm font-semibold text-slate-900">
-            Saved Briefings in the Shared Workspace
-          </h2>
-        </div>
-        {savedBriefings.length === 0 ? (
-          <p className="mt-2 text-xs text-slate-500">
-            No saved briefings yet. Generate a briefing above to store it here.
+          <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-800">
+            {result.briefing}
           </p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {savedBriefings.map((saved) => (
-              <li key={saved.briefingId}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrent(saved);
-                    setQuery(saved.query);
-                    setError(null);
-                    setSaveState("saved");
-                  }}
-                  className="w-full rounded-lg border border-sky-100 bg-white/70 p-3 text-left text-xs transition-colors hover:bg-sky-50"
+
+          {!result.guardrail_passed &&
+          result.numeric_verification.ungrounded_numbers.length > 0 ? (
+            <p className="text-[11px] text-rose-600">
+              Unverified numbers:{" "}
+              {result.numeric_verification.ungrounded_numbers.join(", ")}
+            </p>
+          ) : null}
+
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              Cited SOPs
+            </p>
+            <ul className="mt-1.5 space-y-1.5">
+              {result.citations.map((citation) => (
+                <li
+                  key={citation.sop_id}
+                  className="rounded-lg border border-sky-100 bg-white/80 px-3 py-2"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">{saved.query}</span>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                        saved.guardrailPassed
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                          : "border-rose-200 bg-rose-50 text-rose-700"
-                      }`}
-                    >
-                      {saved.guardrailPassed ? "Guardrail passed" : "Guardrail blocked"}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-800">
+                      {citation.sop_id} — {citation.title}
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-sky-600">
+                      score: {citation.similarity.toFixed(2)}
                     </span>
                   </div>
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">
-                    {saved.citations.length} citations · {saved.modelName} ·{" "}
-                    {formatSavedAt(saved.savedAt)}
-                    {saved.savedBy ? ` · ${saved.savedBy}` : ""}
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    {citation.excerpt}
                   </p>
-                </button>
+                </li>
+              ))}
+              {result.citations.length === 0 ? (
+                <li className="text-xs text-slate-500">No SOP citations.</li>
+              ) : null}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
+      {history.length > 0 ? (
+        <div className="mt-4">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+            Recent briefings
+          </p>
+          <ul className="mt-1.5 space-y-1">
+            {history.map((item) => (
+              <li
+                key={item.briefing_id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-white/70 px-3 py-1.5 text-[11px]"
+              >
+                <span className="truncate text-slate-700">{item.query}</span>
+                <span className="shrink-0 text-slate-400">
+                  {new Date(item.created_at).toLocaleString()}
+                </span>
+                <span
+                  className={
+                    item.guardrail_passed
+                      ? "shrink-0 font-medium text-emerald-600"
+                      : "shrink-0 font-medium text-rose-600"
+                  }
+                >
+                  {item.guardrail_passed ? "Numbers verified" : "Blocked"}
+                </span>
               </li>
             ))}
           </ul>
-        )}
-      </section>
-    </div>
+        </div>
+      ) : null}
+    </section>
   );
 }
