@@ -171,10 +171,37 @@ export interface ExceptionActionRecord {
   timeUtc: string;
 }
 
+export interface SavedBriefingCitation {
+  sopId: string;
+  title: string;
+  excerpt: string;
+  similarity: number;
+  source: string;
+}
+
+export interface SavedBriefing {
+  briefingId: string;
+  query: string;
+  briefing: string;
+  citations: SavedBriefingCitation[];
+  numericVerification: {
+    passed: boolean;
+    verifiedNumbers: number[];
+    ungroundedNumbers: number[];
+    policyAction: string;
+  };
+  modelName: string;
+  guardrailPassed: boolean;
+  latencyMs: number;
+  savedAt: string;
+  savedBy: string;
+}
+
 export interface SharedState {
   exceptions: TreasuryException[];
   exceptionAudit: ExceptionActionRecord[];
   notificationsReadIds: string[];
+  briefings: SavedBriefing[];
 }
 
 export interface WorkspaceEnvelope<T> {
@@ -252,6 +279,7 @@ export function buildSharedSeed(): SharedState {
     exceptions: clone(SAMPLE_EXCEPTIONS),
     exceptionAudit: [],
     notificationsReadIds: [],
+    briefings: [],
   };
 }
 

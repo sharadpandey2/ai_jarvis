@@ -152,6 +152,29 @@ const exceptionDecidePayload = z.object({
   action: z.enum(["accepted", "modified", "rejected"]),
   note: z.string().optional(),
 });
+const briefingCitationPayload = z.object({
+  sop_id: z.string().min(1),
+  title: z.string(),
+  excerpt: z.string(),
+  similarity: z.number(),
+  source: z.string(),
+});
+const briefingSavePayload = z.object({
+  briefing_id: z.string().min(1),
+  query: z.string().trim().min(1),
+  briefing: z.string().min(1),
+  citations: z.array(briefingCitationPayload).max(10),
+  numeric_verification: z.object({
+    passed: z.boolean(),
+    verified_numbers: z.array(z.number()),
+    ungrounded_numbers: z.array(z.number()),
+    policy_action: z.string(),
+  }),
+  model_name: z.string(),
+  guardrail_passed: z.boolean(),
+  latency_ms: z.number(),
+  saved_at: z.string().min(1),
+});
 
 const REQUIRED_WORKSPACE_ROLE: Record<WorkspaceKey, string | null> = {
   settlements: "settlements-specialist",
@@ -1294,6 +1317,40 @@ async function runSharedAction(
     case "notifications.markAllRead": {
       return mutateWorkspace("shared", buildSharedSeed(), (state) => {
         state.notificationsReadIds = allNotificationIds();
+        return state;
+      });
+    }
+
+    case "briefings.save": {
+      const data = parse(briefingSavePayload, payload);
+      return mutateWorkspace("shared", buildSharedSeed(), (state) => {
+        const existing = state.briefings ?? [];
+        state.briefings = [
+          {
+            briefingId: data.briefing_id,
+            query: data.query,
+            briefing: data.briefing,
+            citations: data.citations.map((citation) => ({
+              sopId: citation.sop_id,
+              title: citation.title,
+              excerpt: citation.excerpt,
+              similarity: citation.similarity,
+              source: citation.source,
+            })),
+            numericVerification: {
+              passed: data.numeric_verification.passed,
+              verifiedNumbers: data.numeric_verification.verified_numbers,
+              ungroundedNumbers: data.numeric_verification.ungrounded_numbers,
+              policyAction: data.numeric_verification.policy_action,
+            },
+            modelName: data.model_name,
+            guardrailPassed: data.guardrail_passed,
+            latencyMs: data.latency_ms,
+            savedAt: data.saved_at,
+            savedBy: actor.label,
+          },
+          ...existing.filter((entry) => entry.briefingId !== data.briefing_id),
+        ].slice(0, 25);
         return state;
       });
     }
