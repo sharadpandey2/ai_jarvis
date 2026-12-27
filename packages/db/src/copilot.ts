@@ -1,9 +1,12 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { z } from "zod";
+import { verifyGroundedNumbers as verifyGuardrailNumbers } from "./rag/guardrail";
+import { embedText, maskSensitiveData as maskProviderSensitiveData } from "./rag/providers";
 
 /**
- * Synchronous, read-only RAG co-pilot path. It runs fully inside api-service:
+ * Synchronous, read-only RAG co-pilot path. It runs fully inside api-service and
+ * the Next.js co-pilot route:
  * mask query -> embed -> retrieve SOPs (pgvector, keyword fallback) ->
  * generate (LLM if configured, template otherwise) -> verify numbers ->
  * block on failure -> save briefing and citations.
@@ -71,8 +74,6 @@ export interface RecentCopilotBriefing {
   }>;
 }
 
-const EMBEDDING_DIMS = 384;
-const NUMBER_PATTERN = /(?<![A-Za-z0-9_-])-?\d+(?:\.\d+)?(?![A-Za-z0-9_-])/g;
 const MIN_TOP_K = 3;
 const MAX_TOP_K = 5;
 
@@ -142,35 +143,9 @@ function round4(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
-function tokenizeAccountNumber(accountNumber: string): string {
-  const digest = createHash("sha256").update(accountNumber, "utf8").digest("hex").slice(0, 12);
-  return `ACCT_TOK_${digest}`;
-}
-
 /** Masks IBANs, account numbers, emails and phone numbers before RAG or LLM use. */
 export function maskSensitiveData(input: string): string {
-  return input
-    .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, (iban) => tokenizeAccountNumber(iban))
-    .replace(/\b\d{8,18}\b/g, (account) => tokenizeAccountNumber(account))
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[REDACTED_EMAIL]")
-    .replace(/\+?\d[\d\s()-]{7,}\d/g, "[REDACTED_PHONE]");
-}
-
-/**
- * Deterministic 384-dimension hashing embedding. It matches the Python
- * ml-workers embedding so seeded SOP vectors stay compatible.
- */
-export function embedText(text: string, dims = EMBEDDING_DIMS): number[] {
-  const vec = new Array<number>(dims).fill(0);
-  const tokens = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  for (const token of tokens) {
-    const digest = createHash("sha256").update(token, "utf8").digest();
-    const idx = digest.readUInt32BE(0) % dims;
-    const sign = (digest[4] ?? 0) % 2 === 0 ? 1 : -1;
-    vec[idx] = (vec[idx] ?? 0) + sign;
-  }
-  const norm = Math.sqrt(vec.reduce((sum, value) => sum + value * value, 0)) || 1;
-  return vec.map((value) => round4(value / norm));
+  return maskProviderSensitiveData(input);
 }
 
 function serializeVector(values: number[]): string {
@@ -240,21 +215,23 @@ async function retrieveSopsByKeyword(query: string, topK: number): Promise<SopCi
     title: String(row.title),
     excerpt: String(row.content),
     similarity: round4(score),
-    source: "keyword",
+    source: "keyword" as const,
   }));
 }
 
 /** Retrieve the top 3-5 SOPs by cosine similarity, with a keyword fallback. */
 export async function retrieveSops(query: string, topK = MIN_TOP_K): Promise<SopCitation[]> {
   const limit = Math.min(Math.max(Number.isFinite(topK) ? Math.trunc(topK) : MIN_TOP_K, MIN_TOP_K), MAX_TOP_K);
-  const vector = serializeVector(embedText(query));
   try {
+    const embedded = await embedText(query);
+    const vector = serializeVector(embedded.vector);
     const result = await getPool().query<SopRow>(
       `SELECT sop_id, title, content, 1 - (embedding <=> $1::vector) AS similarity
        FROM sop_documents
+       WHERE embedding_model = $2
        ORDER BY embedding <=> $1::vector
-       LIMIT $2`,
-      [vector, limit],
+       LIMIT $3`,
+      [vector, embedded.modelId, limit],
     );
     const rows = result.rows;
     if (rows.length > 0) {
@@ -272,45 +249,13 @@ export async function retrieveSops(query: string, topK = MIN_TOP_K): Promise<Sop
   return retrieveSopsByKeyword(query, limit);
 }
 
-function extractNumericLiterals(text: string): number[] {
-  return (text.match(NUMBER_PATTERN) ?? []).map((match) => Number(match));
-}
-
 /** Checks that every number in the answer comes from the metrics or cited SOPs. */
 export function verifyGroundedNumbers(
   briefing: string,
   contextMetrics: Record<string, unknown>,
   citations: SopCitation[],
 ): NumericVerificationResult {
-  const allowed: number[] = [];
-  for (const value of Object.values(contextMetrics)) {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      allowed.push(value);
-    }
-  }
-  for (const citation of citations) {
-    allowed.push(...extractNumericLiterals(citation.excerpt));
-    allowed.push(...extractNumericLiterals(citation.title));
-  }
-
-  const found = extractNumericLiterals(briefing);
-  const verified: number[] = [];
-  const ungrounded: number[] = [];
-  for (const num of found) {
-    if (allowed.some((candidate) => Math.abs(num - candidate) <= 0.01)) {
-      verified.push(num);
-    } else {
-      ungrounded.push(num);
-    }
-  }
-
-  const passed = ungrounded.length === 0;
-  return {
-    passed,
-    verifiedNumbers: verified,
-    ungroundedNumbers: ungrounded,
-    policyAction: passed ? "ALLOW" : "BLOCK_UNGROUNDED_NUMBERS",
-  };
+  return verifyGuardrailNumbers(briefing, contextMetrics, citations);
 }
 
 /** True when LLM_API_KEY is set to a non-empty value. */
