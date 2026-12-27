@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "workspace:mode": "node ./scripts/workspace-mode.mjs",
+    "db:seed-sops": "tsx ./scripts/seed-sops.ts",
     "db:migrate": "drizzle-kit migrate",
     "db:start": "docker compose up -d",
     "db:watch": "docker compose up",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
     "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "@Cash-Liquidity/config": "workspace:*"
   },

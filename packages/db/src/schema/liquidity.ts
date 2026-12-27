@@ -123,11 +123,21 @@ export const auditEvents = pgTable(
   (table) => [index("audit_resource_idx").on(table.resourceType, table.resourceId)],
 );
 
-export const sopDocuments = pgTable("sop_documents", {
-  id: serial("id").primaryKey(),
-  sopId: text("sop_id").notNull().unique(),
-  title: text("title").notNull(),
-  content: text("content").notNull(),
-  embedding: vector("embedding", { dimensions: 384 }).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const sopDocuments = pgTable(
+  "sop_documents",
+  {
+    id: serial("id").primaryKey(),
+    sopId: text("sop_id").notNull().unique(),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    embedding: vector("embedding", { dimensions: 384 }).notNull(),
+    embeddingModel: text("embedding_model").notNull().default("local-hash-v1"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("sop_documents_embedding_hnsw_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
+  ],
+);

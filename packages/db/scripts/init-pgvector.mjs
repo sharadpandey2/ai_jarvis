@@ -1,15 +1,25 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import pg from "pg";
 
-dotenv.config({ path: "../../apps/api-gateway/.env" });
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+dotenv.config({ path: path.join(repoRoot, ".env.local") });
+dotenv.config({ path: path.join(repoRoot, "apps/api-gateway/.env") });
 
-const url = process.env.DATABASE_URL;
+const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) {
   throw new Error("DATABASE_URL is not set");
 }
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
-await client.query("CREATE EXTENSION IF NOT EXISTS vector;");
-await client.end();
-console.log("pgvector extension ensured.");
+try {
+  await client.query("CREATE EXTENSION IF NOT EXISTS vector;");
+  const result = await client.query(
+    "SELECT extversion FROM pg_extension WHERE extname = 'vector';",
+  );
+  console.log(`pgvector extension ensured (version ${result.rows[0]?.extversion ?? "unknown"}).`);
+} finally {
+  await client.end();
+}
