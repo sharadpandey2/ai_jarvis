@@ -1,4 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
+import {
+  verifyGroundedNumbers,
+  type NumericVerification,
+} from "@Cash-Liquidity/db/rag/guardrail";
+import { embedText } from "@Cash-Liquidity/db/rag/providers";
 import postgres from "postgres";
 
 /**
@@ -16,12 +21,7 @@ export interface SopCitation {
   source: "pgvector" | "keyword" | "builtin_sop_fallback";
 }
 
-export interface NumericVerificationResult {
-  passed: boolean;
-  verifiedNumbers: number[];
-  ungroundedNumbers: number[];
-  policyAction: string;
-}
+export type NumericVerificationResult = NumericVerification;
 
 export interface CopilotBriefingInput {
   query: string;
@@ -53,8 +53,6 @@ export interface CopilotBriefingResponse {
   latency_ms: number;
 }
 
-const EMBEDDING_DIMS = 384;
-const NUMBER_PATTERN = /(?<![A-Za-z0-9_-])-?\d+(?:\.\d+)?(?![A-Za-z0-9_-])/g;
 const MIN_TOP_K = 3;
 const MAX_TOP_K = 5;
 
@@ -121,23 +119,6 @@ export function maskSensitiveData(input: string): string {
     .replace(/\b\d{8,18}\b/g, (account) => tokenizeAccountNumber(account))
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[REDACTED_EMAIL]")
     .replace(/\+?\d[\d\s()-]{7,}\d/g, "[REDACTED_PHONE]");
-}
-
-/**
- * Deterministic 384-dimension hashing embedding. It matches the Python
- * ml-workers embedding so seeded SOP vectors stay compatible.
- */
-export function embedText(text: string, dims = EMBEDDING_DIMS): number[] {
-  const vec = new Array<number>(dims).fill(0);
-  const tokens = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  for (const token of tokens) {
-    const digest = createHash("sha256").update(token, "utf8").digest();
-    const idx = digest.readUInt32BE(0) % dims;
-    const sign = (digest[4] ?? 0) % 2 === 0 ? 1 : -1;
-    vec[idx] = (vec[idx] ?? 0) + sign;
-  }
-  const norm = Math.sqrt(vec.reduce((sum, value) => sum + value * value, 0)) || 1;
-  return vec.map((value) => round4(value / norm));
 }
 
 function serializeVector(values: number[]): string {
@@ -216,11 +197,13 @@ async function retrieveSopsByKeyword(query: string, topK: number): Promise<SopCi
 /** Retrieve the top 3-5 SOPs by cosine similarity, with a keyword fallback. */
 export async function retrieveSops(query: string, topK = MIN_TOP_K): Promise<SopCitation[]> {
   const limit = Math.min(Math.max(Number.isFinite(topK) ? Math.trunc(topK) : MIN_TOP_K, MIN_TOP_K), MAX_TOP_K);
-  const vector = serializeVector(embedText(query));
   try {
+    const embedded = await embedText(query);
+    const vector = serializeVector(embedded.vector);
     const rows = await getDb()<SopRow[]>`
       SELECT sop_id, title, content, 1 - (embedding <=> ${vector}::vector) AS similarity
       FROM sop_documents
+      WHERE embedding_model = ${embedded.modelId}
       ORDER BY embedding <=> ${vector}::vector
       LIMIT ${limit}
     `;
@@ -237,47 +220,6 @@ export async function retrieveSops(query: string, topK = MIN_TOP_K): Promise<Sop
     console.warn(`copilot vector retrieval failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   return retrieveSopsByKeyword(query, limit);
-}
-
-function extractNumericLiterals(text: string): number[] {
-  return (text.match(NUMBER_PATTERN) ?? []).map((match) => Number(match));
-}
-
-/** Checks that every number in the answer comes from the metrics or cited SOPs. */
-export function verifyGroundedNumbers(
-  briefing: string,
-  contextMetrics: Record<string, unknown>,
-  citations: SopCitation[],
-): NumericVerificationResult {
-  const allowed: number[] = [];
-  for (const value of Object.values(contextMetrics)) {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      allowed.push(value);
-    }
-  }
-  for (const citation of citations) {
-    allowed.push(...extractNumericLiterals(citation.excerpt));
-    allowed.push(...extractNumericLiterals(citation.title));
-  }
-
-  const found = extractNumericLiterals(briefing);
-  const verified: number[] = [];
-  const ungrounded: number[] = [];
-  for (const num of found) {
-    if (allowed.some((candidate) => Math.abs(num - candidate) <= 0.01)) {
-      verified.push(num);
-    } else {
-      ungrounded.push(num);
-    }
-  }
-
-  const passed = ungrounded.length === 0;
-  return {
-    passed,
-    verifiedNumbers: verified,
-    ungroundedNumbers: ungrounded,
-    policyAction: passed ? "ALLOW" : "BLOCK_UNGROUNDED_NUMBERS",
-  };
 }
 
 /** True when LLM_API_KEY is set to a non-empty value. */

@@ -15,13 +15,15 @@ export interface NumericVerification {
 const NUMBER_PATTERN = /(?<![A-Za-z0-9_-])-?\d+(?:\.\d+)?(?![A-Za-z0-9_-])/g;
 
 export function extractNumericLiterals(text: string): number[] {
-  const matches = text.match(NUMBER_PATTERN) ?? [];
+  // Ignore markdown ordered-list markers such as "1. " or "2) " at line start.
+  const cleaned = text.replace(/^[ \t]*(?:#{1,6}[ \t]*)?\d+[.)][ \t]+/gm, " ");
+  const matches = cleaned.match(NUMBER_PATTERN) ?? [];
   return matches.map((value) => Number(value)).filter((value) => Number.isFinite(value));
 }
 
 export function verifyGroundedNumbers(
   answer: string,
-  metrics: Record<string, number | string>,
+  metrics: Record<string, unknown>,
   citations: GuardrailCitation[],
 ): NumericVerification {
   const allowed: number[] = [];
