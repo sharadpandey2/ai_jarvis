@@ -49,14 +49,13 @@ export default function UserMenu() {
           <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
-            onClick={() => {
-              authClient.signOut({
-                fetchOptions: {
-                  onSuccess: () => {
-                    router.push("/");
-                  },
-                },
-              });
+            onClick={async () => {
+              try {
+                await authClient.signOut();
+              } catch {
+                // The user is sent to the landing page even if the session already expired.
+              }
+              router.push("/");
             }}
           >
             Sign Out

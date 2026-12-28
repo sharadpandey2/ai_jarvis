@@ -1,6 +1,7 @@
 import { Kafka, type Producer } from "kafkajs";
 
 const TRANSACTIONS_RAW_TOPIC = "cash-liquidity.transactions.raw";
+export const OPERATOR_FEEDBACK_TOPIC = "cash-liquidity.feedback.events";
 
 export interface RawIngestionPayload {
   entityId: string;
@@ -57,4 +58,29 @@ export async function publishRawIngestion(
     ],
   });
   return { queued: true, topic: TRANSACTIONS_RAW_TOPIC, eventId };
+}
+
+export interface OperatorFeedbackPayload {
+  feedbackId: string;
+  caseId: string;
+  actorId: string;
+  decision: "MANUAL_MATCH_APPROVED" | "BREAK_OVERRIDE" | "FALSE_POSITIVE" | "CONFIRMED_ANOMALY";
+  notes?: string;
+}
+
+/** Publish one operator feedback event for feedback-retraining-service. */
+export async function publishOperatorFeedback(
+  payload: OperatorFeedbackPayload,
+): Promise<{ queued: true; topic: string }> {
+  const producer = await getProducer();
+  await producer.send({
+    topic: OPERATOR_FEEDBACK_TOPIC,
+    messages: [
+      {
+        key: payload.caseId,
+        value: JSON.stringify(payload),
+      },
+    ],
+  });
+  return { queued: true, topic: OPERATOR_FEEDBACK_TOPIC };
 }
