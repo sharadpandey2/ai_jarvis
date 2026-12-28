@@ -1,13 +1,9 @@
 import 'reflect-metadata';
-import fs from 'node:fs';
+import './env.js';
 import net from 'node:net';
 import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { AppModule, ObserveInstrument } from './app.module.js';
-
-for (const file of ['.env.local', '.env']) {
-  if (fs.existsSync(file)) process.loadEnvFile(file);
-}
 
 function brokerReachable(broker: string, timeoutMs = 1500): Promise<boolean> {
   const first = broker.split(',')[0]!.trim();
