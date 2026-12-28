@@ -36,14 +36,22 @@ function metadataText(metadata: Record<string, unknown> | null, key: string): st
   return String(value);
 }
 
-export function LiveAlertCases() {
+interface LiveAlertCasesProps {
+  endpoint?: string;
+  description?: string;
+}
+
+export function LiveAlertCases({
+  endpoint = "/api/risk/alert-cases",
+  description = "Anomaly alerts created by worker-service from the Kafka pipeline.",
+}: LiveAlertCasesProps = {}) {
   const [cases, setCases] = useState<AlertCase[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/risk/alert-cases", { cache: "no-store" });
+      const response = await fetch(endpoint, { cache: "no-store" });
       const data = (await response.json()) as
         | { alertCases?: AlertCase[] }
         | { error?: string };
@@ -63,7 +71,7 @@ export function LiveAlertCases() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => {
     void load();
@@ -81,9 +89,7 @@ export function LiveAlertCases() {
             <BellRing className="h-4 w-4 text-rose-600" />
             Live Alert Cases
           </h2>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Anomaly alerts created by worker-service from the Kafka pipeline.
-          </p>
+          <p className="mt-1 text-[11px] text-slate-500">{description}</p>
         </div>
         <button
           type="button"

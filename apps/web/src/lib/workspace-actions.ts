@@ -27,7 +27,6 @@ import {
   type WorkspaceKey,
 } from "@/lib/workspace-model";
 import type { AuditReviewEvent } from "@/features/risk/governance-data";
-import { COPILOT_CASES } from "@/features/reconciliation/data";
 import { publishOperatorFeedback } from "@/lib/kafka-producer";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
 
@@ -290,12 +289,12 @@ function hashAuditEntry(seed: string): string {
   return `${hex.slice(0, 12)}...${hex.slice(-12)}`;
 }
 
-const DRAFT_IDS = new Set(
-  COPILOT_CASES.flatMap((entry) => entry.drafts.map((draft) => draft.id)),
-);
-
-function assertDraft(draftId: string): void {
-  if (!DRAFT_IDS.has(draftId)) {
+function assertDraft(state: ReconciliationState, draftId: string): void {
+  const known = state.breakQueue.some(
+    (item) =>
+      draftId === `inquiry-${item.id}` || draftId === `escalation-${item.id}`,
+  );
+  if (!known) {
     throw new WorkspaceActionError(404, `Draft ${draftId} was not found.`);
   }
 }
@@ -1377,8 +1376,8 @@ async function runReconciliationAction(
 
     case "copilot.saveDraft": {
       const { draftId, body } = parse(draftPayload, payload);
-      assertDraft(draftId);
       return mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (state) => {
+        assertDraft(state, draftId);
         state.draftEdits = { ...state.draftEdits, [draftId]: body };
         return state;
       });
@@ -1386,8 +1385,8 @@ async function runReconciliationAction(
 
     case "copilot.sendDraft": {
       const { draftId, body } = parse(draftPayload, payload);
-      assertDraft(draftId);
       return mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (state) => {
+        assertDraft(state, draftId);
         state.draftEdits = { ...state.draftEdits, [draftId]: body };
         if (!state.sentDraftIds.includes(draftId)) {
           state.sentDraftIds = [...state.sentDraftIds, draftId];
