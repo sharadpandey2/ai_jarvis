@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  getRoleForWorkspace,
   getWorkspaceFromPathname,
   getWorkspaceRouteForRole,
   hasWorkspaceAccess,
   readStoredRole,
+  type WorkspaceId,
 } from "@/lib/role-access";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -35,10 +37,54 @@ export function AppShell({
   useEffect(() => {
     const workspace = getWorkspaceFromPathname(pathname);
     if (!workspace) return;
-    const role = readStoredRole();
-    if (role && !hasWorkspaceAccess(role, workspace)) {
-      router.replace(getWorkspaceRouteForRole(role));
-    }
+    let cancelled = false;
+
+    const fallbackCheck = () => {
+      const role = readStoredRole();
+      if (role && !hasWorkspaceAccess(role, workspace)) {
+        router.replace(getWorkspaceRouteForRole(role));
+      }
+    };
+
+    const checkAccess = async () => {
+      try {
+        const response = await fetch("/api/workspace-access", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          if (!cancelled) fallbackCheck();
+          return;
+        }
+        const data = (await response.json()) as {
+          sandbox?: boolean;
+          isAdmin?: boolean;
+          workspaces?: string[];
+        };
+        if (cancelled) return;
+        if (
+          data.sandbox ||
+          data.isAdmin ||
+          (Array.isArray(data.workspaces) && data.workspaces.includes(workspace))
+        ) {
+          return;
+        }
+        const nextWorkspace = data.workspaces?.[0] as WorkspaceId | undefined;
+        if (nextWorkspace) {
+          router.replace(
+            getWorkspaceRouteForRole(getRoleForWorkspace(nextWorkspace)),
+          );
+        } else {
+          router.replace("/login");
+        }
+      } catch {
+        if (!cancelled) fallbackCheck();
+      }
+    };
+
+    void checkAccess();
+    return () => {
+      cancelled = true;
+    };
   }, [pathname, router]);
 
   return (
