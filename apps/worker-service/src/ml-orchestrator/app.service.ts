@@ -11,6 +11,9 @@ export interface NormalizedTxEnvelope {
   payload?: CanonicalTransaction;
 }
 
+const ANOMALY_THRESHOLD_KEY = 'anomaly_threshold';
+const DEFAULT_ANOMALY_THRESHOLD = 0.7;
+
 @Injectable()
 export class AppService implements OnModuleDestroy {
   private pool: Pool | null = null;
@@ -64,6 +67,21 @@ export class AppService implements OnModuleDestroy {
           `[ml-orchestrator] could not save anomaly score to Postgres: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
+    }
+  }
+
+  private async getAnomalyThreshold(): Promise<number> {
+    const pool = this.getPool();
+    if (!pool) return DEFAULT_ANOMALY_THRESHOLD;
+    try {
+      const result = await pool.query(
+        'SELECT value FROM model_thresholds WHERE key = $1',
+        [ANOMALY_THRESHOLD_KEY],
+      );
+      const value = Number(result.rows[0]?.value);
+      return Number.isFinite(value) ? value : DEFAULT_ANOMALY_THRESHOLD;
+    } catch {
+      return DEFAULT_ANOMALY_THRESHOLD;
     }
   }
 
@@ -127,6 +145,12 @@ export class AppService implements OnModuleDestroy {
         normalizedRisk: isSpike ? 0.85 : 0.15,
         reasonCodes: isSpike ? ['HIGH_AMOUNT_FALLBACK'] : [],
       };
+    }
+
+    const threshold = await this.getAnomalyThreshold();
+    scored.isAnomaly = scored.normalizedRisk >= threshold;
+    if (scored.isAnomaly && scored.reasonCodes.length === 0) {
+      scored.reasonCodes = ['RISK_ABOVE_THRESHOLD'];
     }
 
     await this.persist(scored);

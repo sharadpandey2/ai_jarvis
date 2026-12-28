@@ -28,6 +28,7 @@ import {
 } from "@/lib/workspace-model";
 import type { AuditReviewEvent } from "@/features/risk/governance-data";
 import { COPILOT_CASES } from "@/features/reconciliation/data";
+import { publishOperatorFeedback } from "@/lib/kafka-producer";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
 
 export class WorkspaceActionError extends Error {
@@ -1205,26 +1206,52 @@ async function runReconciliationAction(
         feedbackRecordPayload,
         payload,
       );
-      return mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (state) => {
-        if (!state.breakQueue.some((entry) => entry.id === breakId)) {
-          throw new WorkspaceActionError(404, `Break ${breakId} was not found.`);
-        }
-        state.decisions = [
-          {
-            id: nextDecisionId(state.decisions),
-            breakId,
-            modelSuggestion,
-            analystDecision,
-            outcome,
-            analyst: actor.label,
-            timestampUtc: formatUtcTime(),
-            note: note?.trim() || "No extra note.",
-          },
-          ...state.decisions,
-        ];
-        state.feedbackCaptured += 1;
-        return state;
-      });
+      const snapshot = await mutateDomainWorkspace(
+        "reconciliation",
+        buildReconciliationSeed(),
+        (state) => {
+          if (!state.breakQueue.some((entry) => entry.id === breakId)) {
+            throw new WorkspaceActionError(404, `Break ${breakId} was not found.`);
+          }
+          state.decisions = [
+            {
+              id: nextDecisionId(state.decisions),
+              breakId,
+              modelSuggestion,
+              analystDecision,
+              outcome,
+              analyst: actor.label,
+              timestampUtc: formatUtcTime(),
+              note: note?.trim() || "No extra note.",
+            },
+            ...state.decisions,
+          ];
+          state.feedbackCaptured += 1;
+          return state;
+        },
+      );
+      const recorded = snapshot.state.decisions[0];
+      const feedbackDecision =
+        outcome === "rejected"
+          ? "FALSE_POSITIVE"
+          : outcome === "modified"
+            ? "BREAK_OVERRIDE"
+            : "MANUAL_MATCH_APPROVED";
+      try {
+        await publishOperatorFeedback({
+          feedbackId: recorded?.id ?? `DEC-${Date.now()}`,
+          caseId: breakId,
+          actorId: actor.id,
+          decision: feedbackDecision,
+          notes: `Outcome: ${outcome}. Analyst: ${analystDecision}.${note?.trim() ? ` Note: ${note.trim()}` : ""}`,
+        });
+      } catch (error) {
+        console.warn(
+          "[feedback] saved feedback, but could not publish the Kafka event:",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      return snapshot;
     }
 
     case "retraining.approve": {

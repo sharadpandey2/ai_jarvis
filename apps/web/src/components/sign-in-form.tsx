@@ -40,28 +40,26 @@ export default function SignInForm({
     },
     onSubmit: async ({ value }) => {
       try {
-        await authClient.signIn.email(
-          {
-            email: value.email,
-            password: value.password,
-          },
-          {
-            onSuccess: () => {
-              const roleDef = TREASURY_ROLES[selectedRole];
-              persistSelectedRole(selectedRole);
-              toast.success(`Authenticated as ${roleDef.label}`, {
-                description: "Opening your dashboard",
-              });
-              router.push(getWorkspaceRouteForRole(selectedRole));
-            },
-            onError: (error) => {
-              toast.error(error.error.message || error.error.statusText || "Sign in failed");
-            },
-          },
-        );
-      } catch {
-        toast.error("Cannot reach the server", {
-          description: "Check that the API server is running on port 3000.",
+        const result = await authClient.signIn.email({
+          email: value.email,
+          password: value.password,
+        });
+        if (result?.error) {
+          toast.error(result.error.message || "Sign in failed");
+          return;
+        }
+        const roleDef = TREASURY_ROLES[selectedRole];
+        persistSelectedRole(selectedRole);
+        toast.success(`Authenticated as ${roleDef.label}`, {
+          description: "Opening your dashboard",
+        });
+        router.push(getWorkspaceRouteForRole(selectedRole));
+      } catch (error) {
+        toast.error("Sign in failed", {
+          description:
+            error instanceof Error && error.message
+              ? error.message
+              : "Check that the web app is running and try again.",
         });
       }
     },

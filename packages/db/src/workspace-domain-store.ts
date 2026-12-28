@@ -1391,13 +1391,30 @@ async function writeReconciliationState(
   }
 
   if (!skipDecisions) {
-  await client.query("DELETE FROM operator_feedback WHERE feedback_id LIKE 'DEC-%'");
+  // Keep rows that are still present and upsert them. Deleting and reinserting
+  // would cascade-delete retraining_signals rows linked to these feedback ids.
+  await client.query(
+    "DELETE FROM operator_feedback WHERE feedback_id LIKE 'DEC-%' AND NOT (feedback_id = ANY($1::text[]))",
+    [state.decisions.map((item) => item.id)],
+  );
   for (const [index, item] of state.decisions.entries()) {
     await client.query(
       `INSERT INTO operator_feedback
         (feedback_id, case_id, actor_id, decision, notes, adjusted_threshold, sort_order,
          model_suggestion, analyst_decision, outcome, analyst_label, timestamp_utc, note_text)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       ON CONFLICT (feedback_id) DO UPDATE SET
+         case_id = EXCLUDED.case_id,
+         decision = EXCLUDED.decision,
+         notes = EXCLUDED.notes,
+         adjusted_threshold = EXCLUDED.adjusted_threshold,
+         sort_order = EXCLUDED.sort_order,
+         model_suggestion = EXCLUDED.model_suggestion,
+         analyst_decision = EXCLUDED.analyst_decision,
+         outcome = EXCLUDED.outcome,
+         analyst_label = EXCLUDED.analyst_label,
+         timestamp_utc = EXCLUDED.timestamp_utc,
+         note_text = EXCLUDED.note_text`,
       [
         item.id,
         item.breakId,
