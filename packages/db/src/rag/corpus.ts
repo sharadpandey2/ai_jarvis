@@ -28,7 +28,7 @@ export const DEFAULT_SOPS: DefaultSop[] = [
     sopId: "SOP-REC-004",
     title: "Nostro Break Triage & Resolution",
     content:
-      "Cash breaks above USD 50,000 or older than 2 business days need a documented root cause before they can be closed. Use match, partial, split, adjustment or write-off actions. Write-offs need four-eyes approval. Every resolution records a reason code and a note.",
+      "Cash breaks above ₹50,000 or older than 2 business days need a documented root cause before they can be closed. Use match, partial, split, adjustment or write-off actions. Write-offs need four-eyes approval. Every resolution records a reason code and a note.",
   },
   {
     sopId: "SOP-SET-005",

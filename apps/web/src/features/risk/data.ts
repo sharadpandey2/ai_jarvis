@@ -8,13 +8,13 @@ export const CHAIN_STEPS = [
   {
     stage: "Settlement Impact",
     title: "Expected Cash Receipt Delayed",
-    detail: "USD 5.00M incoming leg missed 14:00 UTC window",
+    detail: "₹5.00M incoming leg missed 14:00 UTC window",
     tone: "border-sky-100 bg-sky-50/70 text-slate-900",
   },
   {
     stage: "Cash Break",
-    title: "NOSTRO-USD-0014 Shortfall (USD 5.00M)",
-    detail: "JPMorgan Chase NY actual USD 37.50M vs. expected USD 42.50M",
+    title: "NOSTRO-USD-0014 Shortfall (₹5.00M)",
+    detail: "JPMorgan Chase NY actual ₹37.50M vs. expected ₹42.50M",
     tone: "border-rose-200 bg-rose-50 text-rose-900",
   },
 ];
@@ -110,10 +110,10 @@ export const COMPLIANCE_CONTROLS: ComplianceControl[] = [
 export const RISK_COPILOT_BRIEF = {
   title: "Risk & Control Briefing",
   summary:
-    "One BCBS 248 control is in breach: intraday credit line reporting is not complete for today. The USD 5.00M shortfall is the main exposure driver.",
+    "One BCBS 248 control is in breach: intraday credit line reporting is not complete for today. The ₹5.00M shortfall is the main exposure driver.",
   actions: [
     "Escalate CTL-248-04 credit line reporting breach to the Risk Office.",
-    "Verify the SHA-256 audit chain for the USD 5.00M shortfall case.",
+    "Verify the SHA-256 audit chain for the ₹5.00M shortfall case.",
     "Review the time-specific payment obligation control CTL-248-03.",
   ],
 };

@@ -56,13 +56,13 @@ export default function LiquidityForecastPage() {
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Stressed Min Balance (p10)"
-            value={`USD ${active.summary.minBalanceUsdM.toFixed(2)}M`}
+            value={`₹${active.summary.minBalanceUsdM.toFixed(2)}M`}
             tone={active.summary.status === "ok" ? "text-emerald-700" : "text-rose-600"}
           />
           <StatCard
             label="Shortfall vs Floor"
-            value={`USD ${active.summary.shortfallUsdM.toFixed(2)}M`}
-            hint={`Minimum operating balance USD ${MIN_OPERATING_BALANCE_USD_M.toFixed(2)}M`}
+            value={`₹${active.summary.shortfallUsdM.toFixed(2)}M`}
+            hint={`Minimum operating balance ₹${MIN_OPERATING_BALANCE_USD_M.toFixed(2)}M`}
             tone={active.summary.shortfallUsdM > 0 ? "text-rose-600" : "text-emerald-700"}
           />
           <StatCard
@@ -75,7 +75,7 @@ export default function LiquidityForecastPage() {
             value={active.scenario.name}
             hint={
               active.scenario.shockUsdM > 0
-                ? `USD ${active.scenario.shockUsdM.toFixed(2)}M shock from ${active.scenario.shockFromTime} UTC`
+                ? `₹${active.scenario.shockUsdM.toFixed(2)}M shock from ${active.scenario.shockFromTime} UTC`
                 : "No shock applied"
             }
           />
@@ -123,7 +123,7 @@ export default function LiquidityForecastPage() {
               <thead className="border-b border-sky-100 text-slate-500">
                 <tr>
                   <th className="py-2 font-medium">Time (UTC)</th>
-                  <th className="py-2 text-right font-medium">Expected (USD M)</th>
+                  <th className="py-2 text-right font-medium">Expected (INR M)</th>
                   <th className="py-2 text-right font-medium">Forecast p50</th>
                   <th className="py-2 text-right font-medium">p10</th>
                   <th className="py-2 text-right font-medium">p90</th>
@@ -178,8 +178,8 @@ export default function LiquidityForecastPage() {
                 <th className="px-4 py-3 font-medium">Scenario</th>
                 <th className="px-4 py-3 text-right font-medium">Shock</th>
                 <th className="px-4 py-3 font-medium">From (UTC)</th>
-                <th className="px-4 py-3 text-right font-medium">Min p10 (USD M)</th>
-                <th className="px-4 py-3 text-right font-medium">Shortfall (USD M)</th>
+                <th className="px-4 py-3 text-right font-medium">Min p10 (INR M)</th>
+                <th className="px-4 py-3 text-right font-medium">Shortfall (INR M)</th>
                 <th className="px-4 py-3 font-medium">First Breach</th>
                 <th className="px-4 py-3 text-right font-medium">Status</th>
               </tr>
@@ -195,7 +195,7 @@ export default function LiquidityForecastPage() {
                 >
                   <td className="px-4 py-3 font-medium text-slate-900">{scenario.name}</td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
-                    {scenario.shockUsdM === 0 ? "—" : `-USD ${scenario.shockUsdM.toFixed(2)}M`}
+                    {scenario.shockUsdM === 0 ? "—" : `-₹${scenario.shockUsdM.toFixed(2)}M`}
                   </td>
                   <td className="px-4 py-3 font-mono tabular-nums text-slate-600">
                     {scenario.shockFromTime}
@@ -230,14 +230,14 @@ export default function LiquidityForecastPage() {
           <div className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
             <h3 className="text-sm font-semibold text-slate-900">Shortfall Windows</h3>
             <p className="mt-1 text-xs text-slate-500">
-              15:30 UTC projected p10 dips to USD 94.10M due to unsettled DvP delivery
+              15:30 UTC projected p10 dips to ₹94.10M due to unsettled DvP delivery
               #CS-88412.
             </p>
           </div>
           <div className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
             <h3 className="text-sm font-semibold text-slate-900">Suggested Funding</h3>
             <p className="mt-1 text-xs text-slate-500">
-              Draw USD 5.00M intraday repo from Citibank Custody (CUST-USD-0411) — requires
+              Draw ₹5.00M intraday repo from Citibank Custody (CUST-USD-0411) — requires
               operator confirmation.
             </p>
           </div>

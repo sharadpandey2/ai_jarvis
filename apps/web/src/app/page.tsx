@@ -239,7 +239,7 @@ export default function LandingPage() {
                   Liquidity command center
                 </p>
                 <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                  Global USD position
+                  Global INR position
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
@@ -251,7 +251,7 @@ export default function LandingPage() {
             <div className="mt-5 flex items-end justify-between gap-4">
               <div>
                 <p className="font-mono text-3xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-4xl">
-                  $2.48B
+                  ₹2.48B
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   Total cash across 4 Nostro &amp; custody accounts
@@ -297,13 +297,13 @@ export default function LandingPage() {
               <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3.5">
                 <p className="text-[11px] text-slate-500">Available liquidity</p>
                 <p className="mt-1 font-mono text-lg font-semibold text-emerald-600 tabular-nums">
-                  $1.92B
+                  ₹1.92B
                 </p>
               </div>
               <div className="rounded-xl border border-pink-100 bg-pink-50/70 p-3.5">
                 <p className="text-[11px] text-slate-500">Projected shortfall</p>
                 <p className="mt-1 font-mono text-lg font-semibold text-amber-600 tabular-nums">
-                  $84M
+                  ₹84M
                 </p>
               </div>
             </div>
@@ -311,7 +311,7 @@ export default function LandingPage() {
             <div className="mt-4 space-y-2">
               {[
                 { label: "SWIFT MT548 mismatch", meta: "EUR 12.4M • 38m left", tone: "bg-rose-400" },
-                { label: "USD payment rail cut-off", meta: "USD 9.8M • 55m left", tone: "bg-amber-400" },
+                { label: "INR payment rail cut-off", meta: "₹9.8M • 55m left", tone: "bg-amber-400" },
                 { label: "Unmatched incoming wire", meta: "GBP 3.1M • 2h left", tone: "bg-sky-400" },
               ].map((item) => (
                 <div
