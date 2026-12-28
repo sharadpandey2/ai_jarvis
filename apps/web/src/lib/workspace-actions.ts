@@ -280,6 +280,15 @@ function nextFundingAuditId(audit: LiquidityState["fundingAudit"]): string {
   return `FA-${max + 1}`;
 }
 
+function nextPaymentId(payments: SettlementsState["payments"]): string {
+  let max = 7100;
+  for (const entry of payments) {
+    const match = /^PAY-(\d+)$/.exec(entry.id);
+    if (match?.[1]) max = Math.max(max, Number(match[1]));
+  }
+  return `PAY-${max + 1}`;
+}
+
 function hashAuditEntry(seed: string): string {
   const hex = createHash("sha256").update(seed).digest("hex");
   return `${hex.slice(0, 12)}...${hex.slice(-12)}`;
@@ -1028,7 +1037,7 @@ async function runLiquidityAction(
   switch (action) {
     case "funding.decide": {
       const { id, decision } = parse(fundingDecisionPayload, payload);
-      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      const snapshot = await mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const option = state.funding.find((entry) => entry.id === id);
         if (!option) {
           throw new WorkspaceActionError(404, `Funding instruction ${id} was not found.`);
@@ -1061,6 +1070,49 @@ async function runLiquidityAction(
         ];
         return state;
       });
+      const option = snapshot.state.funding.find((entry) => entry.id === id);
+      if (option) {
+        const approved = option.status === "approved";
+        await mutateDomainWorkspace("risk", buildRiskSeed(), (risk) => {
+          appendAuditEvent(risk, {
+            actor: actor.email,
+            action: `${approved ? "Approved" : "Rejected"} funding instruction ${option.id} (${option.facility})`,
+            resource: `${option.id} / ${option.targetAccount}`,
+            policyId: "POL-BUF-001",
+            approverId: actor.approverId,
+            citationIds: [option.id, option.facility],
+          });
+          return risk;
+        });
+        if (approved) {
+          await mutateDomainWorkspace("settlements", buildSettlementsSeed(), (state) => {
+            state.payments ??= buildSettlementsSeed().payments;
+            const valueDate = new Date().toLocaleDateString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            });
+            state.payments = [
+              {
+                id: nextPaymentId(state.payments),
+                rail:
+                  option.kind === "credit-line-draw"
+                    ? "Internal Credit Line"
+                    : "Internal Book Transfer",
+                beneficiary: option.targetAccount,
+                corridor: `${option.currency} → ${option.currency}`,
+                amount: option.amount,
+                currency: option.currency,
+                valueDate,
+                status: "queued",
+              },
+              ...state.payments,
+            ];
+            return state;
+          });
+        }
+      }
+      return snapshot;
     }
 
     case "bcbs.breach.setStatus": {
