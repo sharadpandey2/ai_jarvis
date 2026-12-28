@@ -1,6 +1,6 @@
 import { Pool, type PoolClient } from "pg";
 
-export type DomainWorkspace = "settlements" | "reconciliation" | "risk";
+export type DomainWorkspace = "settlements" | "reconciliation" | "risk" | "liquidity";
 
 interface QueueItem {
   id: string;
@@ -384,6 +384,81 @@ interface ReconciliationStateData {
   feedbackCaptured: number;
   sentDraftIds: string[];
   draftEdits: Record<string, string>;
+}
+
+interface FundingOptionData {
+  id: string;
+  facility: string;
+  kind: string;
+  sourceAccount: string;
+  targetAccount: string;
+  amount: number;
+  currency: string;
+  costBps: number;
+  cutoffUtc: string;
+  rationale: string;
+  requestedBy: string;
+  status: string;
+}
+
+interface FundingAuditEntryData {
+  id: string;
+  timestampUtc: string;
+  actor: string;
+  action: string;
+  fundingId: string;
+  detail: string;
+  hash: string;
+}
+
+interface BcbsBreachData {
+  id: string;
+  metric: string;
+  limit: string;
+  actual: string;
+  breachTimeUtc: string;
+  severity: string;
+  owner: string;
+  status: string;
+  note: string;
+}
+
+interface BcbsResubmissionData {
+  id: string;
+  paymentRef: string;
+  account: string;
+  amount: string;
+  reason: string;
+  flaggedAtUtc: string;
+  resubmitByUtc: string;
+  status: string;
+}
+
+interface LiquidityAnomalyData {
+  id: string;
+  type: string;
+  severity: string;
+  account: string;
+  bank: string;
+  currency: string;
+  amount: number;
+  detectedAtUtc: string;
+  cutoffUtc: string;
+  minutesToCutoff: number;
+  observed: string;
+  baseline: string;
+  deviation: string;
+  detail: string;
+  recommendedAction: string;
+  status: string;
+}
+
+interface LiquidityStateData {
+  funding: FundingOptionData[];
+  fundingAudit: FundingAuditEntryData[];
+  bcbsBreaches: BcbsBreachData[];
+  bcbsResubmissions: BcbsResubmissionData[];
+  anomalies: LiquidityAnomalyData[];
 }
 
 export interface DomainWorkspaceSnapshot<T> {
@@ -814,6 +889,73 @@ const DDL: string[] = [
     detail text NOT NULL,
     tone text NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS liquidity_funding_options (
+    id text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    facility text NOT NULL,
+    kind text NOT NULL,
+    source_account text NOT NULL,
+    target_account text NOT NULL,
+    amount double precision NOT NULL,
+    currency text NOT NULL,
+    cost_bps double precision NOT NULL,
+    cutoff_utc text NOT NULL,
+    rationale text NOT NULL,
+    requested_by text NOT NULL,
+    status text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS liquidity_funding_audit (
+    id text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    timestamp_utc text NOT NULL,
+    actor text NOT NULL,
+    action text NOT NULL,
+    funding_id text NOT NULL,
+    detail text NOT NULL,
+    hash text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS liquidity_bcbs_breaches (
+    id text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    metric text NOT NULL,
+    limit_text text NOT NULL,
+    actual text NOT NULL,
+    breach_time_utc text NOT NULL,
+    severity text NOT NULL,
+    owner text NOT NULL,
+    status text NOT NULL,
+    note text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS liquidity_bcbs_resubmissions (
+    id text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    payment_ref text NOT NULL,
+    account text NOT NULL,
+    amount text NOT NULL,
+    reason text NOT NULL,
+    flagged_at_utc text NOT NULL,
+    resubmit_by_utc text NOT NULL,
+    status text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS liquidity_anomalies (
+    id text PRIMARY KEY,
+    sort_order integer NOT NULL DEFAULT 0,
+    anomaly_type text NOT NULL,
+    severity text NOT NULL,
+    account text NOT NULL,
+    bank text NOT NULL,
+    currency text NOT NULL,
+    amount double precision NOT NULL,
+    detected_at_utc text NOT NULL,
+    cutoff_utc text NOT NULL,
+    minutes_to_cutoff integer NOT NULL,
+    observed text NOT NULL,
+    baseline text NOT NULL,
+    deviation text NOT NULL,
+    detail text NOT NULL,
+    recommended_action text NOT NULL,
+    status text NOT NULL
+  )`,
 ];
 
 async function ensureDomainTables(): Promise<void> {
@@ -878,7 +1020,7 @@ function normalizeState(
   workspace: DomainWorkspace,
   legacy: unknown,
   seed: unknown,
-): SettlementsStateData | ReconciliationStateData | RiskStateData {
+): SettlementsStateData | ReconciliationStateData | RiskStateData | LiquidityStateData {
   const incoming =
     legacy && typeof legacy === "object" ? (legacy as Record<string, unknown>) : {};
   if (workspace === "settlements") {
@@ -975,6 +1117,28 @@ function normalizeState(
       rootCauseSteps: Array.isArray(incoming.rootCauseSteps)
         ? (incoming.rootCauseSteps as RootCauseStep[])
         : seeded.rootCauseSteps,
+    };
+  }
+  if (workspace === "liquidity") {
+    const seeded = seed as LiquidityStateData;
+    return {
+      ...seeded,
+      ...incoming,
+      funding: Array.isArray(incoming.funding)
+        ? (incoming.funding as FundingOptionData[])
+        : seeded.funding,
+      fundingAudit: Array.isArray(incoming.fundingAudit)
+        ? (incoming.fundingAudit as FundingAuditEntryData[])
+        : seeded.fundingAudit,
+      bcbsBreaches: Array.isArray(incoming.bcbsBreaches)
+        ? (incoming.bcbsBreaches as BcbsBreachData[])
+        : seeded.bcbsBreaches,
+      bcbsResubmissions: Array.isArray(incoming.bcbsResubmissions)
+        ? (incoming.bcbsResubmissions as BcbsResubmissionData[])
+        : seeded.bcbsResubmissions,
+      anomalies: Array.isArray(incoming.anomalies)
+        ? (incoming.anomalies as LiquidityAnomalyData[])
+        : seeded.anomalies,
     };
   }
   const seeded = seed as ReconciliationStateData;
@@ -1912,6 +2076,149 @@ async function readRiskState(client: PoolClient): Promise<RiskStateData> {
   };
 }
 
+async function writeLiquidityState(
+  client: PoolClient,
+  state: LiquidityStateData,
+  previous?: LiquidityStateData,
+): Promise<void> {
+  const skip = {
+    funding: !!previous && sameSlice(previous.funding, state.funding),
+    fundingAudit: !!previous && sameSlice(previous.fundingAudit, state.fundingAudit),
+    breaches: !!previous && sameSlice(previous.bcbsBreaches, state.bcbsBreaches),
+    resubmissions:
+      !!previous && sameSlice(previous.bcbsResubmissions, state.bcbsResubmissions),
+    anomalies: !!previous && sameSlice(previous.anomalies, state.anomalies),
+  };
+
+  if (!skip.funding) {
+    await client.query("TRUNCATE TABLE liquidity_funding_options");
+    await bulkInsert(
+      client,
+      "liquidity_funding_options",
+      ["id", "sort_order", "facility", "kind", "source_account", "target_account", "amount", "currency", "cost_bps", "cutoff_utc", "rationale", "requested_by", "status"],
+      state.funding.map((item, index) => [item.id, index, item.facility, item.kind, item.sourceAccount, item.targetAccount, item.amount, item.currency, item.costBps, item.cutoffUtc, item.rationale, item.requestedBy, item.status]),
+    );
+  }
+  if (!skip.fundingAudit) {
+    await client.query("TRUNCATE TABLE liquidity_funding_audit");
+    await bulkInsert(
+      client,
+      "liquidity_funding_audit",
+      ["id", "sort_order", "timestamp_utc", "actor", "action", "funding_id", "detail", "hash"],
+      state.fundingAudit.map((item, index) => [item.id, index, item.timestampUtc, item.actor, item.action, item.fundingId, item.detail, item.hash]),
+    );
+  }
+  if (!skip.breaches) {
+    await client.query("TRUNCATE TABLE liquidity_bcbs_breaches");
+    await bulkInsert(
+      client,
+      "liquidity_bcbs_breaches",
+      ["id", "sort_order", "metric", "limit_text", "actual", "breach_time_utc", "severity", "owner", "status", "note"],
+      state.bcbsBreaches.map((item, index) => [item.id, index, item.metric, item.limit, item.actual, item.breachTimeUtc, item.severity, item.owner, item.status, item.note]),
+    );
+  }
+  if (!skip.resubmissions) {
+    await client.query("TRUNCATE TABLE liquidity_bcbs_resubmissions");
+    await bulkInsert(
+      client,
+      "liquidity_bcbs_resubmissions",
+      ["id", "sort_order", "payment_ref", "account", "amount", "reason", "flagged_at_utc", "resubmit_by_utc", "status"],
+      state.bcbsResubmissions.map((item, index) => [item.id, index, item.paymentRef, item.account, item.amount, item.reason, item.flaggedAtUtc, item.resubmitByUtc, item.status]),
+    );
+  }
+  if (!skip.anomalies) {
+    await client.query("TRUNCATE TABLE liquidity_anomalies");
+    await bulkInsert(
+      client,
+      "liquidity_anomalies",
+      ["id", "sort_order", "anomaly_type", "severity", "account", "bank", "currency", "amount", "detected_at_utc", "cutoff_utc", "minutes_to_cutoff", "observed", "baseline", "deviation", "detail", "recommended_action", "status"],
+      state.anomalies.map((item, index) => [item.id, index, item.type, item.severity, item.account, item.bank, item.currency, item.amount, item.detectedAtUtc, item.cutoffUtc, item.minutesToCutoff, item.observed, item.baseline, item.deviation, item.detail, item.recommendedAction, item.status]),
+    );
+  }
+}
+
+async function readLiquidityState(client: PoolClient): Promise<LiquidityStateData> {
+  const dataResult = await client.query(`
+    SELECT
+      COALESCE((SELECT json_agg(t ORDER BY sort_order, id) FROM liquidity_funding_options t), '[]'::json) AS funding,
+      COALESCE((SELECT json_agg(t ORDER BY sort_order, id) FROM liquidity_funding_audit t), '[]'::json) AS funding_audit,
+      COALESCE((SELECT json_agg(t ORDER BY sort_order, id) FROM liquidity_bcbs_breaches t), '[]'::json) AS breaches,
+      COALESCE((SELECT json_agg(t ORDER BY sort_order, id) FROM liquidity_bcbs_resubmissions t), '[]'::json) AS resubmissions,
+      COALESCE((SELECT json_agg(t ORDER BY sort_order, id) FROM liquidity_anomalies t), '[]'::json) AS anomalies
+  `);
+  const data = dataResult.rows[0] as Record<string, Array<Record<string, unknown>>>;
+  const fundingRows = data.funding ?? [];
+  const fundingAuditRows = data.funding_audit ?? [];
+  const breachRows = data.breaches ?? [];
+  const resubmissionRows = data.resubmissions ?? [];
+  const anomalyRows = data.anomalies ?? [];
+
+  return {
+    funding: fundingRows.map((row) => ({
+      id: String(row.id),
+      facility: String(row.facility),
+      kind: String(row.kind),
+      sourceAccount: String(row.source_account),
+      targetAccount: String(row.target_account),
+      amount: Number(row.amount),
+      currency: String(row.currency),
+      costBps: Number(row.cost_bps),
+      cutoffUtc: String(row.cutoff_utc),
+      rationale: String(row.rationale),
+      requestedBy: String(row.requested_by),
+      status: String(row.status),
+    })),
+    fundingAudit: fundingAuditRows.map((row) => ({
+      id: String(row.id),
+      timestampUtc: String(row.timestamp_utc),
+      actor: String(row.actor),
+      action: String(row.action),
+      fundingId: String(row.funding_id),
+      detail: String(row.detail),
+      hash: String(row.hash),
+    })),
+    bcbsBreaches: breachRows.map((row) => ({
+      id: String(row.id),
+      metric: String(row.metric),
+      limit: String(row.limit_text),
+      actual: String(row.actual),
+      breachTimeUtc: String(row.breach_time_utc),
+      severity: String(row.severity),
+      owner: String(row.owner),
+      status: String(row.status),
+      note: String(row.note),
+    })),
+    bcbsResubmissions: resubmissionRows.map((row) => ({
+      id: String(row.id),
+      paymentRef: String(row.payment_ref),
+      account: String(row.account),
+      amount: String(row.amount),
+      reason: String(row.reason),
+      flaggedAtUtc: String(row.flagged_at_utc),
+      resubmitByUtc: String(row.resubmit_by_utc),
+      status: String(row.status),
+    })),
+    anomalies: anomalyRows.map((row) => ({
+      id: String(row.id),
+      type: String(row.anomaly_type),
+      severity: String(row.severity),
+      account: String(row.account),
+      bank: String(row.bank),
+      currency: String(row.currency),
+      amount: Number(row.amount),
+      detectedAtUtc: String(row.detected_at_utc),
+      cutoffUtc: String(row.cutoff_utc),
+      minutesToCutoff: Number(row.minutes_to_cutoff),
+      observed: String(row.observed),
+      baseline: String(row.baseline),
+      deviation: String(row.deviation),
+      detail: String(row.detail),
+      recommendedAction: String(row.recommended_action),
+      status: String(row.status),
+    })),
+  };
+}
+
 async function writeDomainState(
   client: PoolClient,
   workspace: DomainWorkspace,
@@ -1929,6 +2236,12 @@ async function writeDomainState(
       client,
       state as RiskStateData,
       previous as RiskStateData | undefined,
+    );
+  } else if (workspace === "liquidity") {
+    await writeLiquidityState(
+      client,
+      state as LiquidityStateData,
+      previous as LiquidityStateData | undefined,
     );
   } else {
     await writeReconciliationState(
@@ -1949,6 +2262,9 @@ async function readDomainState(
   }
   if (workspace === "risk") {
     return readRiskState(client);
+  }
+  if (workspace === "liquidity") {
+    return readLiquidityState(client);
   }
   return readReconciliationState(client, seed as ReconciliationStateData);
 }
