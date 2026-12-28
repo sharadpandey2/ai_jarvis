@@ -35,7 +35,7 @@ export const INITIAL_FUNDING: FundingOption[] = [
     costBps: 12,
     cutoffUtc: "15:00 UTC",
     rationale:
-      "Covers the USD 5.00M DvP shortfall on NOSTRO-USD-0014 before the Fedwire cut-off.",
+      "Covers the ₹5.00M DvP shortfall on NOSTRO-USD-0014 before the Fedwire cut-off.",
     requestedBy: "Forecast Engine",
     status: "suggested",
   },
@@ -58,7 +58,7 @@ export const INITIAL_FUNDING: FundingOption[] = [
     id: "FND-303",
     facility: "Committed Credit-Line Draw",
     kind: "credit-line-draw",
-    sourceAccount: "JPM Intraday Facility (USD 25.00M line)",
+    sourceAccount: "JPM Intraday Facility (₹25.00M line)",
     targetAccount: "NOSTRO-GBP-0032 (Barclays)",
     amount: 2_000_000,
     currency: "GBP",
@@ -104,7 +104,7 @@ export const INITIAL_FUNDING_AUDIT: FundingAuditEntry[] = [
     action: "APPROVED",
     fundingId: "FND-304",
     detail:
-      "Custody liquidity transfer USD 2.50M from CUST-USD-0411 to NOSTRO-USD-0014.",
+      "Custody liquidity transfer ₹2.50M from CUST-USD-0411 to NOSTRO-USD-0014.",
     hash: "9c1e27b4f0aa...51d0",
   },
   {
@@ -114,7 +114,7 @@ export const INITIAL_FUNDING_AUDIT: FundingAuditEntry[] = [
     action: "SUGGESTED",
     fundingId: "FND-301",
     detail:
-      "Intraday repo drawdown USD 5.00M suggested to cover the 15:30 UTC shortfall.",
+      "Intraday repo drawdown ₹5.00M suggested to cover the 15:30 UTC shortfall.",
     hash: "4b7d10e9c3f2...8a61",
   },
   {
@@ -133,7 +133,7 @@ export const INITIAL_FUNDING_AUDIT: FundingAuditEntry[] = [
     action: "SUGGESTED",
     fundingId: "FND-304",
     detail:
-      "Custody liquidity transfer USD 2.50M requested for the afternoon Fedwire run.",
+      "Custody liquidity transfer ₹2.50M requested for the afternoon Fedwire run.",
     hash: "7a52c93e01dd...f392",
   },
 ];
@@ -336,7 +336,7 @@ export const STRESS_SCENARIOS: StressScenario[] = [
     id: "delayed-inflows",
     name: "Delayed Inflows",
     description:
-      "A USD 5.0M DvP receipt arrives 90 minutes late, after the 15:00 UTC Fedwire window.",
+      "A ₹5.0M DvP receipt arrives 90 minutes late, after the 15:00 UTC Fedwire window.",
     shockUsdM: 5,
     shockFromTime: "14:30",
   },
@@ -344,7 +344,7 @@ export const STRESS_SCENARIOS: StressScenario[] = [
     id: "settlement-spikes",
     name: "Settlement Spikes",
     description:
-      "A USD 8.0M net outgoing settlement batch hits NOSTRO-USD-0014 at 15:00 UTC.",
+      "A ₹8.0M net outgoing settlement batch hits NOSTRO-USD-0014 at 15:00 UTC.",
     shockUsdM: 8,
     shockFromTime: "15:00",
   },
@@ -352,7 +352,7 @@ export const STRESS_SCENARIOS: StressScenario[] = [
     id: "funding-shortfall",
     name: "Funding Shortfall",
     description:
-      "The USD 12.0M committed credit line is not renewed, so the gap is unfunded from 14:00 UTC.",
+      "The ₹12.0M committed credit line is not renewed, so the gap is unfunded from 14:00 UTC.",
     shockUsdM: 12,
     shockFromTime: "14:00",
   },
@@ -429,8 +429,8 @@ export const BCBS248_METRICS: BcbsMetric[] = [
     id: "M-01",
     metric: "Daily maximum intraday liquidity usage",
     definition: "Largest intraday net debit position across all accounts today.",
-    value: "USD 37.50M",
-    limit: "USD 40.00M",
+    value: "₹37.50M",
+    limit: "₹40.00M",
     utilizationPct: 93.8,
     status: "near_limit",
     updatedUtc: "14:22 UTC",
@@ -439,7 +439,7 @@ export const BCBS248_METRICS: BcbsMetric[] = [
     id: "M-02",
     metric: "Available intraday liquidity at start of day",
     definition: "Opening cash balances plus committed intraday credit lines at 08:00 UTC.",
-    value: "USD 63.30M",
+    value: "₹63.30M",
     limit: "No fixed limit",
     utilizationPct: null,
     status: "within_limit",
@@ -449,8 +449,8 @@ export const BCBS248_METRICS: BcbsMetric[] = [
     id: "M-03",
     metric: "Intraday credit lines drawn",
     definition: "Total credit-line drawdowns used today against committed lines.",
-    value: "USD 23.00M",
-    limit: "USD 25.00M",
+    value: "₹23.00M",
+    limit: "₹25.00M",
     utilizationPct: 92.0,
     status: "near_limit",
     updatedUtc: "14:20 UTC",
@@ -469,7 +469,7 @@ export const BCBS248_METRICS: BcbsMetric[] = [
     id: "M-05",
     metric: "Total intraday payments settled",
     definition: "Gross value of payments settled through all rails today.",
-    value: "USD 412.60M",
+    value: "₹412.60M",
     limit: "No fixed limit",
     utilizationPct: null,
     status: "within_limit",
@@ -517,7 +517,7 @@ export const BCBS248_BREACHES: BcbsBreach[] = [
     id: "BR-248-02",
     metric: "Time-specific obligation — Fedwire 15:00 UTC",
     limit: "0 unsettled obligations at cut-off",
-    actual: "USD 5.00M unsettled",
+    actual: "₹5.00M unsettled",
     breachTimeUtc: "14:05 UTC",
     severity: "critical",
     owner: "Treasury Front Office",
@@ -555,7 +555,7 @@ export const BCBS248_RESUBMISSIONS: BcbsResubmission[] = [
     id: "RSB-01",
     paymentRef: "PMT-88412",
     account: "NOSTRO-USD-0014",
-    amount: "USD 5.00M",
+    amount: "₹5.00M",
     reason: "DvP leg rejected by custodian. Payment must be resubmitted before the Fedwire cut-off.",
     flaggedAtUtc: "13:48 UTC",
     resubmitByUtc: "14:40 UTC",
@@ -625,13 +625,13 @@ export const LIQUIDITY_ANOMALIES: LiquidityAnomaly[] = [
     detectedAtUtc: "13:47 UTC",
     cutoffUtc: "15:00 UTC",
     minutesToCutoff: 38,
-    observed: "Actual USD 37.50M vs expected USD 42.50M",
-    baseline: "Gap < USD 0.50M at this time of day",
+    observed: "Actual ₹37.50M vs expected ₹42.50M",
+    baseline: "Gap < ₹0.50M at this time of day",
     deviation: "10x baseline gap",
     detail:
-      "The USD 5.00M DvP receipt #CS-88412 did not arrive before the Fedwire window. The account may breach its buffer before cut-off.",
+      "The ₹5.00M DvP receipt #CS-88412 did not arrive before the Fedwire window. The account may breach its buffer before cut-off.",
     recommendedAction:
-      "Approve the USD 5.00M intraday repo drawdown from CUST-USD-0411.",
+      "Approve the ₹5.00M intraday repo drawdown from CUST-USD-0411.",
     status: "open",
   },
   {
@@ -665,8 +665,8 @@ export const LIQUIDITY_ANOMALIES: LiquidityAnomaly[] = [
     detectedAtUtc: "13:40 UTC",
     cutoffUtc: "15:00 UTC",
     minutesToCutoff: 38,
-    observed: "Balance moved +USD 6.20M (+14.8%) in 35 minutes",
-    baseline: "35-minute swing < USD 1.50M (p99)",
+    observed: "Balance moved +₹6.20M (+14.8%) in 35 minutes",
+    baseline: "35-minute swing < ₹1.50M (p99)",
     deviation: "4.1σ above baseline",
     detail:
       "A large custody inflow arrived outside the expected settlement calendar. Confirm the source before using the funds for funding.",
@@ -719,10 +719,10 @@ export const LIQUIDITY_ANOMALIES: LiquidityAnomaly[] = [
 export const TREASURY_COPILOT_BRIEF = {
   title: "Liquidity Desk Briefing",
   summary:
-    "USD 5.00M projected shortfall at 15:30 UTC on NOSTRO-USD-0014. An intraday repo drawdown from Citibank Custody covers the gap before the Fedwire cut-off.",
+    "₹5.00M projected shortfall at 15:30 UTC on NOSTRO-USD-0014. An intraday repo drawdown from Citibank Custody covers the gap before the Fedwire cut-off.",
   actions: [
-    "Confirm USD 5.00M intraday repo drawdown before 15:00 UTC.",
-    "Watch the 15:30 UTC p10 forecast dip to USD 94.10M.",
+    "Confirm ₹5.00M intraday repo drawdown before 15:00 UTC.",
+    "Watch the 15:30 UTC p10 forecast dip to ₹94.10M.",
     "Keep the EUR 1.20M TARGET2 sweep ready for the 16:00 UTC window.",
   ],
 };

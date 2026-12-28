@@ -129,7 +129,7 @@ export const UPSTREAM_FAILURES: UpstreamFailure[] = [
     currency: "USD",
     reportedUtc: "13:45 UTC",
     delayMinutes: 37,
-    downstreamBreak: "USD 5.00M shortfall on JPMorgan Chase NY Nostro",
+    downstreamBreak: "₹5.00M shortfall on JPMorgan Chase NY Nostro",
     detail:
       "DvP securities instruction failed collateral allocation. The cash leg did not settle, so the Nostro balance is below the ledger expectation.",
     nextStep: "Call the Clearstream settlement desk and confirm collateral re-allocation time.",
@@ -382,21 +382,21 @@ export const BRIEFING_CLAIMS: BriefingClaim[] = [
     briefingTitle: "Nostro shortfall briefing — NOSTRO-USD-0014",
     caseReference: "EXC-2041 / UPF-301",
     claim:
-      "JPMorgan Chase NY Nostro is USD 5.00M below the expected intraday balance because DvP instruction CS-88412 did not settle.",
+      "JPMorgan Chase NY Nostro is ₹5.00M below the expected intraday balance because DvP instruction CS-88412 did not settle.",
     conclusion: "Upstream custodian hold caused the downstream Nostro break.",
     references: [
       {
         id: "REF-1",
         standard: "MT942",
         source: "SWIFT Alliance / JPMorgan Chase NY",
-        excerpt: "Interim statement 14:05 UTC: actual balance USD 37,500,000.00.",
+        excerpt: "Interim statement 14:05 UTC: actual balance ₹37,500,000.00.",
         matchesClaim: true,
       },
       {
         id: "REF-2",
         standard: "Ledger ID",
         source: "SAP / Kyriba Ledger",
-        excerpt: "Expected balance USD 42,500,000.00 on NOSTRO-USD-0014 at 14:00 UTC.",
+        excerpt: "Expected balance ₹42,500,000.00 on NOSTRO-USD-0014 at 14:00 UTC.",
         matchesClaim: true,
       },
       {
