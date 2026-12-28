@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { getAccessForEmail } from "@Cash-Liquidity/db/workspace-access-store";
 import { getAuth } from "@/lib/auth/server";
 import {
   ROLE_STORAGE_KEY,
   SANDBOX_STORAGE_KEY,
+  TREASURY_ROLES,
+  isAdminIdentity,
   isValidRole,
   resolveRoleFromEmail,
   type TreasuryRoleId,
@@ -136,17 +139,41 @@ export async function resolveWorkspaceActor(
       ? user.role
       : resolveRoleFromEmail(user.email);
 
-  if (requiredRole && sessionRole !== requiredRole) {
-    return {
-      response: NextResponse.json(
-        {
-          error: `Role '${sessionRole}' cannot access the ${label} API. The ${requiredRole} role is required.`,
-        },
-        { status: 403 },
-      ),
-    };
+  const isAdmin = isAdminIdentity(user.email, user.role);
+
+  if (requiredRole && !isAdmin) {
+    let account = null;
+    try {
+      account = await getAccessForEmail(user.email);
+    } catch {
+      account = null;
+    }
+
+    if (account) {
+      const workspaceId = TREASURY_ROLES[requiredRole].workspace;
+      if (!account.workspaces.includes(workspaceId)) {
+        return {
+          response: NextResponse.json(
+            {
+              error: `Access to the ${label} is not granted for ${user.email}. Contact the administrator.`,
+            },
+            { status: 403 },
+          ),
+        };
+      }
+    } else if (sessionRole !== requiredRole) {
+      return {
+        response: NextResponse.json(
+          {
+            error: `Role '${sessionRole}' cannot access the ${label} API. The ${requiredRole} role is required.`,
+          },
+          { status: 403 },
+        ),
+      };
+    }
   }
 
+  const actorRole = requiredRole ?? sessionRole;
   const userId = typeof user.id === "string" && user.id.length > 0 ? user.id : null;
-  return { actor: buildActor(sessionRole, user.email, user.name), userId };
+  return { actor: buildActor(actorRole, user.email, user.name), userId };
 }
