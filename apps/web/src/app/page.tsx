@@ -239,7 +239,7 @@ export default function LandingPage() {
                   Liquidity command center
                 </p>
                 <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                  Global USD position
+                  Global INR position
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
@@ -311,7 +311,7 @@ export default function LandingPage() {
             <div className="mt-4 space-y-2">
               {[
                 { label: "SWIFT MT548 mismatch", meta: "EUR 12.4M • 38m left", tone: "bg-rose-400" },
-                { label: "USD payment rail cut-off", meta: "₹9.8M • 55m left", tone: "bg-amber-400" },
+                { label: "INR payment rail cut-off", meta: "₹9.8M • 55m left", tone: "bg-amber-400" },
                 { label: "Unmatched incoming wire", meta: "GBP 3.1M • 2h left", tone: "bg-sky-400" },
               ].map((item) => (
                 <div

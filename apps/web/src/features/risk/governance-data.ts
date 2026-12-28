@@ -21,7 +21,7 @@ export interface PolicyRule {
 export const POLICY_RULES: PolicyRule[] = [
   {
     policyId: "POL-BUF-001",
-    name: "USD Nostro intraday buffer floor",
+    name: "INR Nostro intraday buffer floor",
     category: "Liquidity Buffer",
     scope: "NOSTRO-USD-0014 / JPMorgan Chase NY",
     threshold: "₹25.00M",
@@ -350,7 +350,7 @@ export const SCENARIOS: Array<{
 }> = [
   {
     id: "SCN-01",
-    name: "Clearstream outage across USD DvP legs",
+    name: "Clearstream outage across INR DvP legs",
     cluster: "Counterparty Outage",
     severity: "critical",
     probabilityPct: 12,
@@ -407,7 +407,7 @@ export interface EscalationCase {
 export const ESCALATION_CASES: EscalationCase[] = [
   {
     id: "ESC-1101",
-    title: "USD Nostro overdraft limit breach",
+    title: "INR Nostro overdraft limit breach",
     routedFrom: "Treasury",
     category: "Policy breach",
     policyId: "POL-OVD-014",

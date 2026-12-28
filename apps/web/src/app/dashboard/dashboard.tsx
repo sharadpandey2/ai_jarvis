@@ -19,7 +19,7 @@ const WORKSPACE_METRICS: Record<
   "liquidity-manager": [
     { label: "Intraday Cash Buffer", value: "₹48.20M", hint: "+4.1% vs p10 floor" },
     { label: "24h Net Flow Forecast", value: "+₹6.40M", hint: "GBDT quantile model" },
-    { label: "Active Nostro Accounts", value: "14", hint: "USD / EUR / GBP" },
+    { label: "Active Nostro Accounts", value: "14", hint: "INR / EUR / GBP" },
   ],
   "recon-analyst": [
     { label: "Ingestion Latency", value: "18.4s", hint: "Target <30s SLA" },
@@ -28,7 +28,7 @@ const WORKSPACE_METRICS: Record<
   ],
   "settlements-specialist": [
     { label: "Pending Releases", value: "12", hint: "Dual-control queue" },
-    { label: "Corridor Sweeps Ready", value: "3", hint: "EUR / USD corridors" },
+    { label: "Corridor Sweeps Ready", value: "3", hint: "EUR / INR corridors" },
     { label: "Next Cutoff Window", value: "02h 15m", hint: "Fedwire / TARGET2" },
   ],
   "risk-controller": [

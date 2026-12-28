@@ -123,7 +123,7 @@ export default function LiquidityForecastPage() {
               <thead className="border-b border-sky-100 text-slate-500">
                 <tr>
                   <th className="py-2 font-medium">Time (UTC)</th>
-                  <th className="py-2 text-right font-medium">Expected (USD M)</th>
+                  <th className="py-2 text-right font-medium">Expected (INR M)</th>
                   <th className="py-2 text-right font-medium">Forecast p50</th>
                   <th className="py-2 text-right font-medium">p10</th>
                   <th className="py-2 text-right font-medium">p90</th>
@@ -178,8 +178,8 @@ export default function LiquidityForecastPage() {
                 <th className="px-4 py-3 font-medium">Scenario</th>
                 <th className="px-4 py-3 text-right font-medium">Shock</th>
                 <th className="px-4 py-3 font-medium">From (UTC)</th>
-                <th className="px-4 py-3 text-right font-medium">Min p10 (USD M)</th>
-                <th className="px-4 py-3 text-right font-medium">Shortfall (USD M)</th>
+                <th className="px-4 py-3 text-right font-medium">Min p10 (INR M)</th>
+                <th className="px-4 py-3 text-right font-medium">Shortfall (INR M)</th>
                 <th className="px-4 py-3 font-medium">First Breach</th>
                 <th className="px-4 py-3 text-right font-medium">Status</th>
               </tr>
