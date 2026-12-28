@@ -40,8 +40,8 @@ export default function PatternFeedbackPage() {
         {
           description:
             status === "applied"
-              ? "Change saved and logged for the model and rule owners."
-              : "Tag kept for reference. No rule change is made.",
+              ? "The linked rule is updated and logged in the audit trail."
+              : "Tag kept for reference. No rule change was made.",
         },
       );
     } else {
@@ -70,7 +70,7 @@ export default function PatternFeedbackPage() {
           </h2>
           <p className="mt-1 text-xs text-slate-500">
             Tag recurring settlement lags and holiday or cut-off quirks. Apply a tag to update
-            matching tolerances, alert suppression rules, or the retraining dataset.
+            the counterparty tolerance, alert suppression policy, or retraining dataset.
           </p>
         </div>
 
@@ -138,26 +138,36 @@ export default function PatternFeedbackPage() {
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void updateStatus(tag.id, "applied");
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-pink-500 px-3 py-1.5 text-[11px] font-medium text-white shadow-md shadow-pink-200/60 hover:from-sky-400 hover:to-pink-400"
-                >
-                  <CheckCircle2 className="h-3 w-3" />
-                  Apply feedback
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void updateStatus(tag.id, "rejected");
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100"
-                >
-                  <XCircle className="h-3 w-3" />
-                  Reject tag
-                </button>
+                {tag.status === "proposed" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void updateStatus(tag.id, "applied");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-pink-500 px-3 py-1.5 text-[11px] font-medium text-white shadow-md shadow-pink-200/60 hover:from-sky-400 hover:to-pink-400"
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      Apply feedback
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void updateStatus(tag.id, "rejected");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100"
+                    >
+                      <XCircle className="h-3 w-3" />
+                      Reject tag
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[11px] text-slate-500">
+                    {tag.status === "applied"
+                      ? `Applied: ${tag.currentValue} → ${tag.proposedValue}.`
+                      : "Rejected: no rule change."}
+                  </span>
+                )}
               </div>
             </div>
           ))}
