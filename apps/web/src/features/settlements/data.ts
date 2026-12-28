@@ -45,7 +45,7 @@ export const PAYMENT_INSTRUCTIONS: PaymentInstruction[] = [
     id: "PAY-7101",
     rail: "Fedwire Funds",
     beneficiary: "Clearstream Banking",
-    corridor: "USD → USD",
+    corridor: "INR → INR",
     amount: 5_000_000,
     currency: "USD",
     valueDate: "18 Dec 2026",
@@ -75,7 +75,7 @@ export const PAYMENT_INSTRUCTIONS: PaymentInstruction[] = [
     id: "PAY-7104",
     rail: "SWIFT MT103",
     beneficiary: "Deutsche Bank Frankfurt",
-    corridor: "EUR → USD",
+    corridor: "EUR → INR",
     amount: 2_400_000,
     currency: "EUR",
     valueDate: "18 Dec 2026",
@@ -96,7 +96,7 @@ export interface CorridorSweep {
 export const CORRIDOR_SWEEPS: CorridorSweep[] = [
   {
     id: "SWP-201",
-    corridor: "EUR → USD",
+    corridor: "EUR → INR",
     sourceAccount: "NOSTRO-EUR-0089",
     targetAccount: "NOSTRO-USD-0014",
     amount: 2_400_000,
@@ -121,6 +121,6 @@ export const SETTLEMENTS_COPILOT_BRIEF = {
   actions: [
     "Approve REL-401 on TARGET2 before 16:00 UTC.",
     "Approve REL-402 on CHAPS UK before 15:30 UTC.",
-    "Start the ready EUR → USD corridor sweep SWP-201 after release.",
+    "Start the ready EUR → INR corridor sweep SWP-201 after release.",
   ],
 };
