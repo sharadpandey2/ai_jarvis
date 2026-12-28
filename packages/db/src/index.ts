@@ -16,3 +16,4 @@ export async function listRecentAlertCases(limit = 50, offset = 0) {
 }
 
 export { listLiveTransactions, type LiveTransactionRow } from "./live-transactions";
+export { listAlertCases, type AlertCaseRow } from "./alert-cases";
