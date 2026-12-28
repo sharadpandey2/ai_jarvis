@@ -6,6 +6,7 @@ import type { Route } from "next";
 import { ArrowRight, CheckCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
+import { LiveKafkaFeed } from "@/components/settlements/live-kafka-feed";
 import { useTreasuryData } from "@/hooks/use-treasury-data";
 import { useWorkspaceState } from "@/hooks/use-workspace-state";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
@@ -146,6 +147,8 @@ export default function SettlementsDashboardPage() {
             </tbody>
           </table>
         </div>
+
+        <LiveKafkaFeed />
       </div>
     </AppShell>
   );
