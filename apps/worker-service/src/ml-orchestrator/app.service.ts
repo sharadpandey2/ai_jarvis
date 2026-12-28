@@ -1,5 +1,6 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import type { ClientKafka } from '@nestjs/microservices';
+import { Pool } from 'pg';
 import {
   KAFKA_TOPICS,
   type AnomalyScoredEvent,
@@ -11,12 +12,60 @@ export interface NormalizedTxEnvelope {
 }
 
 @Injectable()
-export class AppService {
+export class AppService implements OnModuleDestroy {
+  private pool: Pool | null = null;
+  private warned = false;
+
   constructor(
     @Optional()
     @Inject('KAFKA_PRODUCER')
     private readonly kafkaClient?: ClientKafka,
   ) {}
+
+  private getPool(): Pool | null {
+    if (!process.env.DATABASE_URL) return null;
+    if (!this.pool) {
+      this.pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    }
+    return this.pool;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.pool) {
+      await this.pool.end();
+      this.pool = null;
+    }
+  }
+
+  private async persist(scored: AnomalyScoredEvent): Promise<void> {
+    const pool = this.getPool();
+    if (!pool) return;
+    try {
+      await pool.query(
+        `INSERT INTO anomaly_assessments
+           (transaction_id, entity_id, is_anomaly, anomaly_score, normalized_risk, reason_codes)
+         SELECT $1, $2, $3, $4, $5, $6
+         WHERE NOT EXISTS (
+           SELECT 1 FROM anomaly_assessments WHERE transaction_id = $1 AND entity_id = $2
+         )`,
+        [
+          scored.transactionId,
+          scored.entityId,
+          scored.isAnomaly,
+          scored.normalizedRisk,
+          scored.normalizedRisk,
+          JSON.stringify(scored.reasonCodes),
+        ],
+      );
+    } catch (error) {
+      if (!this.warned) {
+        this.warned = true;
+        console.warn(
+          `[ml-orchestrator] could not save anomaly score to Postgres: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
 
   getHello(): string {
     return 'ml-orchestrator-service ready';
@@ -80,6 +129,7 @@ export class AppService {
       };
     }
 
+    await this.persist(scored);
     this.kafkaClient?.emit(KAFKA_TOPICS.ML_ANOMALY_SCORED, scored);
     return scored;
   }

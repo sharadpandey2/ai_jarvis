@@ -1,5 +1,6 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import type { ClientKafka } from '@nestjs/microservices';
+import { Pool } from 'pg';
 import {
   parseCamt053,
   parseErpTmsRecord,
@@ -28,21 +29,91 @@ export interface RawIngestionEnvelope {
 }
 
 @Injectable()
-export class AppService {
+export class AppService implements OnModuleDestroy {
+  private pool: Pool | null = null;
+  private warned = false;
+
   constructor(
     @Optional()
     @Inject('KAFKA_PRODUCER')
     private readonly kafkaClient?: ClientKafka,
   ) {}
 
+  private getPool(): Pool | null {
+    if (!process.env.DATABASE_URL) return null;
+    if (!this.pool) {
+      this.pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    }
+    return this.pool;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.pool) {
+      await this.pool.end();
+      this.pool = null;
+    }
+  }
+
   getHello(): string {
     return 'ingestion-service ready';
   }
 
-  ingestRaw(input: RawIngestionEnvelope | RawIngestionPayload): {
+  private async persist(
+    tx: CanonicalTransaction,
+    eventId: string,
+    correlationId: string,
+  ): Promise<void> {
+    const pool = this.getPool();
+    if (!pool) return;
+    try {
+      await pool.query(
+        `INSERT INTO cash_transactions
+           (transaction_id, entity_id, account_id, amount, currency, direction, value_date, counterparty, source_format)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (transaction_id) DO NOTHING`,
+        [
+          tx.transactionId,
+          tx.entityId,
+          tx.accountId,
+          tx.amount,
+          tx.currency,
+          tx.direction,
+          tx.valueDate,
+          tx.counterparty ?? null,
+          tx.sourceFormat,
+        ],
+      );
+      await pool.query(
+        `INSERT INTO ingestion_events
+           (event_id, transaction_id, entity_id, correlation_id, topic, normalized_payload, amount, currency, direction, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'EMITTED')
+         ON CONFLICT (event_id) DO NOTHING`,
+        [
+          eventId,
+          tx.transactionId,
+          tx.entityId,
+          correlationId,
+          KAFKA_TOPICS.TRANSACTIONS_NORMALIZED,
+          JSON.stringify(tx),
+          tx.amount,
+          tx.currency,
+          tx.direction,
+        ],
+      );
+    } catch (error) {
+      if (!this.warned) {
+        this.warned = true;
+        console.warn(
+          `[ingestion] could not save transaction to Postgres: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
+
+  async ingestRaw(input: RawIngestionEnvelope | RawIngestionPayload): Promise<{
     normalizedCount: number;
     transactions: CanonicalTransaction[];
-  } {
+  }> {
     const envelope = 'payload' in input && input.payload ? input : { payload: input as RawIngestionPayload };
     const payload = envelope.payload;
     if (!payload) {
@@ -78,6 +149,7 @@ export class AppService {
 
     for (const tx of transactions) {
       const eventId = `evt-${tx.transactionId}-${Date.now()}`;
+      await this.persist(tx, eventId, correlationId);
       this.kafkaClient?.emit(KAFKA_TOPICS.TRANSACTIONS_NORMALIZED, {
         eventId,
         correlationId,
