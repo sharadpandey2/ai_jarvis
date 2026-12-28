@@ -108,8 +108,13 @@ def detect_anomalies(req: AnomalyPredictRequest) -> AnomalyPredictResponse:
         if is_anomaly:
             anomaly_count += 1
         raw_score = float(scores[idx])
-        # Map decision_function (typically [-0.5, 0.5]) to [0, 1] risk where higher = riskier.
-        normalized_risk = float(np.clip(0.5 - raw_score, 0.0, 1.0))
+        # Map decision_function to [0, 1] risk where higher = riskier. The logistic
+        # curve puts the Isolation Forest boundary (raw_score = 0) at 0.5 and keeps
+        # clear outliers above the 0.7 anomaly threshold used by ml-orchestrator.
+        clamped_score = float(np.clip(raw_score, -20.0, 20.0))
+        normalized_risk = float(
+            np.clip(1.0 / (1.0 + math.exp(8.0 * clamped_score)), 0.0, 1.0)
+        )
 
         reasons: list[str] = []
         if tx.amount >= 250_000:
