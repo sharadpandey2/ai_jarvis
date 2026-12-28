@@ -67,7 +67,7 @@ export function IntradayPositionChart({ data }: { data: IntradayPoint[] }) {
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-4 bg-slate-400" />
-            Expected (USD M)
+            Expected (INR M)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
             <span className="h-0.5 w-4 bg-sky-500" />

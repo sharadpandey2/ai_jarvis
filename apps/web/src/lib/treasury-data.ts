@@ -65,7 +65,7 @@ export const SAMPLE_EXCEPTIONS: TreasuryException[] = [
   {
     id: "EXC-2041",
     incidentGroupId: "INC-901",
-    title: "USD 5.00M Nostro Shortfall — Failed DvP Securities Delivery",
+    title: "₹5.00M Nostro Shortfall — Failed DvP Securities Delivery",
     severity: "critical",
     status: "open",
     amount: 5_000_000,
@@ -77,16 +77,16 @@ export const SAMPLE_EXCEPTIONS: TreasuryException[] = [
     department: "Treasury",
     slaRemainingMinutes: 28,
     summary:
-      "JPMorgan Chase NY Nostro (NOSTRO-USD-0014) is USD 5.00M below expected intraday position due to an unsettled DvP securities delivery.",
-    financialImpact: "USD 5,000,000 intraday shortfall; potential Fedwire overdraft fee if unresolved before 15:00 UTC.",
+      "JPMorgan Chase NY Nostro (NOSTRO-USD-0014) is ₹5.00M below expected intraday position due to an unsettled DvP securities delivery.",
+    financialImpact: "₹5,000,000 intraday shortfall; potential Fedwire overdraft fee if unresolved before 15:00 UTC.",
     probableCause:
       "Upstream custodian settlement instruction #CS-88412 failed collateral allocation at 13:45 UTC.",
     evidence: [
-      "SWIFT MT942 interim statement shows actual balance USD 37.50M vs. ledger expected USD 42.50M.",
+      "SWIFT MT942 interim statement shows actual balance ₹37.50M vs. ledger expected ₹42.50M.",
       "Neo4j root-cause graph links DvP leg #CS-88412 to NOSTRO-USD-0014.",
     ],
     recommendedSteps: [
-      "Initiate USD 5.00M intraday repo drawdown from Citibank Custody.",
+      "Initiate ₹5.00M intraday repo drawdown from Citibank Custody.",
       "Confirm collateral re-allocation with Clearstream desk.",
     ],
   },
@@ -106,7 +106,7 @@ export const SAMPLE_EXCEPTIONS: TreasuryException[] = [
     slaRemainingMinutes: 64,
     summary:
       "CHAPS debit of GBP 350,000 posted on Barclays statement without a matching internal TMS payment order.",
-    financialImpact: "GBP 350,000 (USD 444,500 eq.) unallocated cash break.",
+    financialImpact: "GBP 350,000 (₹444,500 eq.) unallocated cash break.",
     probableCause: "Delayed ERP payment batch sync from SAP Treasury module.",
     evidence: [
       "ISO 20022 camt.054 debit notification received at 14:05 UTC.",
@@ -253,11 +253,12 @@ export function computeOverviewTotals(
 export function formatCurrencyCompact(value: number, currency = "USD"): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
+  const prefix = currency === "USD" ? "₹" : `${currency} `;
   if (abs >= 1_000_000) {
-    return `${sign}${currency} ${(abs / 1_000_000).toFixed(2)}M`;
+    return `${sign}${prefix}${(abs / 1_000_000).toFixed(2)}M`;
   }
   if (abs >= 1_000) {
-    return `${sign}${currency} ${(abs / 1_000).toFixed(1)}K`;
+    return `${sign}${prefix}${(abs / 1_000).toFixed(1)}K`;
   }
-  return `${sign}${currency} ${abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${sign}${prefix}${abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

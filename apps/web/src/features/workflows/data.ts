@@ -45,7 +45,7 @@ export interface WorkflowNotification {
 export const WORKFLOW_NOTIFICATIONS: WorkflowNotification[] = [
   {
     id: "NTF-501",
-    title: "USD 5.00M Nostro shortfall on NOSTRO-USD-0014",
+    title: "₹5.00M Nostro shortfall on NOSTRO-USD-0014",
     detail: "Fedwire cut-off is at 15:00 UTC. A repo drawdown is suggested.",
     audience: "Liquidity Manager",
     severity: "critical",

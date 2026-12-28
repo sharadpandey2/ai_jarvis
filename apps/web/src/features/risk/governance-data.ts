@@ -21,13 +21,13 @@ export interface PolicyRule {
 export const POLICY_RULES: PolicyRule[] = [
   {
     policyId: "POL-BUF-001",
-    name: "USD Nostro intraday buffer floor",
+    name: "INR Nostro intraday buffer floor",
     category: "Liquidity Buffer",
     scope: "NOSTRO-USD-0014 / JPMorgan Chase NY",
-    threshold: "USD 25.00M",
-    current: "USD 22.40M",
+    threshold: "₹25.00M",
+    current: "₹22.40M",
     limitBreachPct: 10.4,
-    ruleTarget: "Block releases above USD 3.0M when buffer < floor",
+    ruleTarget: "Block releases above ₹3.0M when buffer < floor",
     modelFeature: "buffer_utilisation_pct",
     status: "breached",
   },
@@ -36,8 +36,8 @@ export const POLICY_RULES: PolicyRule[] = [
     name: "Intraday overdraft line",
     category: "Overdraft Limit",
     scope: "NOSTRO-USD-0014 / JPMorgan Chase NY",
-    threshold: "USD 15.00M",
-    current: "USD 17.20M",
+    threshold: "₹15.00M",
+    current: "₹17.20M",
     limitBreachPct: 14.7,
     ruleTarget: "Route to Risk Controller, escalate after 5 minutes",
     modelFeature: "od_utilisation_pct",
@@ -201,8 +201,8 @@ export const BCBS_SNAPSHOTS: Array<{
   shortfallMinutes: number;
   reconciled: boolean;
 }> = [
-  { snapshotId: "SNAP-1400", timeUtc: "14:00 UTC", account: "NOSTRO-USD-0014", ledgerBalance: "USD 42.50M", statementBalance: "USD 37.50M", buffer: "USD 2.50M", overdraft: "USD 0.00", shortfallMinutes: 15, reconciled: false },
-  { snapshotId: "SNAP-1330", timeUtc: "13:30 UTC", account: "NOSTRO-USD-0014", ledgerBalance: "USD 42.50M", statementBalance: "USD 42.50M", buffer: "USD 7.50M", overdraft: "USD 0.00", shortfallMinutes: 0, reconciled: true },
+  { snapshotId: "SNAP-1400", timeUtc: "14:00 UTC", account: "NOSTRO-USD-0014", ledgerBalance: "₹42.50M", statementBalance: "₹37.50M", buffer: "₹2.50M", overdraft: "₹0.00", shortfallMinutes: 15, reconciled: false },
+  { snapshotId: "SNAP-1330", timeUtc: "13:30 UTC", account: "NOSTRO-USD-0014", ledgerBalance: "₹42.50M", statementBalance: "₹42.50M", buffer: "₹7.50M", overdraft: "₹0.00", shortfallMinutes: 0, reconciled: true },
   { snapshotId: "SNAP-1400", timeUtc: "14:00 UTC", account: "NOSTRO-EUR-0089", ledgerBalance: "EUR 18.20M", statementBalance: "EUR 17.00M", buffer: "EUR 4.80M", overdraft: "EUR 0.00", shortfallMinutes: 0, reconciled: false },
   { snapshotId: "SNAP-1400", timeUtc: "14:00 UTC", account: "NOSTRO-GBP-0032", ledgerBalance: "GBP 13.90M", statementBalance: "GBP 13.60M", buffer: "GBP 3.60M", overdraft: "GBP 0.00", shortfallMinutes: 0, reconciled: true },
 ];
@@ -215,9 +215,9 @@ export const SHORTFALL_HISTORY: Array<{
   cause: string;
   overdraftCost: string;
 }> = [
-  { date: "2026-12-22", account: "NOSTRO-USD-0014", peakShortfall: "USD 5.00M", durationMinutes: 37, cause: "Custodian DvP hold CS-88412", overdraftCost: "USD 4,200" },
+  { date: "2026-12-22", account: "NOSTRO-USD-0014", peakShortfall: "₹5.00M", durationMinutes: 37, cause: "Custodian DvP hold CS-88412", overdraftCost: "₹4,200" },
   { date: "2026-12-18", account: "NOSTRO-EUR-0089", peakShortfall: "EUR 1.80M", durationMinutes: 22, cause: "Late funding release", overdraftCost: "EUR 1,150" },
-  { date: "2026-12-15", account: "NOSTRO-USD-0014", peakShortfall: "USD 3.20M", durationMinutes: 18, cause: "Duplicate payment recall delay", overdraftCost: "USD 1,900" },
+  { date: "2026-12-15", account: "NOSTRO-USD-0014", peakShortfall: "₹3.20M", durationMinutes: 18, cause: "Duplicate payment recall delay", overdraftCost: "₹1,900" },
 ];
 
 export const REPORT_PACKS: Array<{
@@ -350,13 +350,13 @@ export const SCENARIOS: Array<{
 }> = [
   {
     id: "SCN-01",
-    name: "Clearstream outage across USD DvP legs",
+    name: "Clearstream outage across INR DvP legs",
     cluster: "Counterparty Outage",
     severity: "critical",
     probabilityPct: 12,
-    projectedShortfall: "USD 18.50M",
-    bufferAfter: "USD -6.10M",
-    overdraftCost: "USD 42,000 per hour",
+    projectedShortfall: "₹18.50M",
+    bufferAfter: "₹-6.10M",
+    overdraftCost: "₹42,000 per hour",
     bufferReductionTestedPct: 10,
     bufferReductionPass: false,
     narrative: "A Tier 1 custodian outage blocks DvP cash legs for 3 hours. Four Nostro accounts breach the buffer floor.",
@@ -380,9 +380,9 @@ export const SCENARIOS: Array<{
     cluster: "Market-Stress Crunch",
     severity: "critical",
     probabilityPct: 8,
-    projectedShortfall: "USD 31.00M",
-    bufferAfter: "USD -12.40M",
-    overdraftCost: "USD 88,000 per hour",
+    projectedShortfall: "₹31.00M",
+    bufferAfter: "₹-12.40M",
+    overdraftCost: "₹88,000 per hour",
     bufferReductionTestedPct: 15,
     bufferReductionPass: false,
     narrative: "Repo funding is unavailable for 4 hours while collateral values drop. Intraday buffers drain fast.",
@@ -407,7 +407,7 @@ export interface EscalationCase {
 export const ESCALATION_CASES: EscalationCase[] = [
   {
     id: "ESC-1101",
-    title: "USD Nostro overdraft limit breach",
+    title: "INR Nostro overdraft limit breach",
     routedFrom: "Treasury",
     category: "Policy breach",
     policyId: "POL-OVD-014",
@@ -415,7 +415,7 @@ export const ESCALATION_CASES: EscalationCase[] = [
     amount: 17_200_000,
     currency: "USD",
     requestedBy: "Liquidity Manager",
-    detail: "Intraday overdraft reached USD 17.20M against a USD 15.00M limit after the custodian hold. Treasury asks to keep the line open until the DvP leg settles.",
+    detail: "Intraday overdraft reached ₹17.20M against a ₹15.00M limit after the custodian hold. Treasury asks to keep the line open until the DvP leg settles.",
     status: "pending",
     approverId: null,
   },
@@ -457,7 +457,7 @@ export const ESCALATION_CASES: EscalationCase[] = [
     amount: 5_000_000,
     currency: "USD",
     requestedBy: "Liquidity Manager",
-    detail: "USD 5.00M Nostro shortfall. Treasury asks for closure after the custodian confirms the new settlement time.",
+    detail: "₹5.00M Nostro shortfall. Treasury asks for closure after the custodian confirms the new settlement time.",
     status: "approved",
     approverId: "APR-RISK-002",
   },
