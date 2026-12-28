@@ -123,6 +123,43 @@ export const ROLE_LIST: RoleDefinition[] = Object.values(TREASURY_ROLES);
 
 export const ROLE_STORAGE_KEY = "cash_liquidity_active_role";
 export const SANDBOX_STORAGE_KEY = "cash_liquidity_sandbox_mode";
+export const ADMIN_MODE_STORAGE_KEY = "cash_liquidity_admin_mode";
+
+export function isAdminIdentity(
+  email: string | null | undefined,
+  role?: unknown,
+): boolean {
+  if (typeof role === "string") {
+    const normalizedRole = role.trim().toLowerCase();
+    if (normalizedRole === "admin" || normalizedRole === "administrator") {
+      return true;
+    }
+  }
+  const localPart = email?.split("@")[0]?.trim().toLowerCase() ?? "";
+  return (
+    localPart === "admin" ||
+    localPart.startsWith("admin.") ||
+    localPart.startsWith("admin+") ||
+    localPart.startsWith("admin_") ||
+    localPart.startsWith("admin-")
+  );
+}
+
+export function setAdminMode(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  if (enabled) {
+    window.localStorage.setItem(ADMIN_MODE_STORAGE_KEY, "1");
+    document.cookie = `${ADMIN_MODE_STORAGE_KEY}=1; path=/; max-age=86400; samesite=lax`;
+  } else {
+    window.localStorage.removeItem(ADMIN_MODE_STORAGE_KEY);
+    document.cookie = `${ADMIN_MODE_STORAGE_KEY}=; path=/; max-age=0; samesite=lax`;
+  }
+}
+
+export function readAdminMode(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(ADMIN_MODE_STORAGE_KEY) === "1";
+}
 
 export function isValidRole(value: string | null | undefined): value is TreasuryRoleId {
   return Boolean(value && value in TREASURY_ROLES);
