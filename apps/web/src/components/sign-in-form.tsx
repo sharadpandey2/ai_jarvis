@@ -88,7 +88,7 @@ export default function SignInForm({
       }
     } catch {
       toast.info(`${providerLabel} SSO not configured in local dev`, {
-        description: "Use credentials sign-in below or provision an account for your role.",
+        description: "Use credential sign-in below. Contact your administrator for an account.",
       });
     } finally {
       setSsoPending(null);
