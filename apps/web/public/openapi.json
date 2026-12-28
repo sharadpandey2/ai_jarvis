@@ -1,0 +1,913 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Cash-Liquidity API",
+    "version": "1.0.0",
+    "description": "HTTP APIs for the Cash-Liquidity app: Next.js web API routes, NestJS api-service, ws-gateway, and ml-workers. Kafka-only worker-service consumers are not HTTP endpoints and are not listed here."
+  },
+  "tags": [
+    { "name": "Web API", "description": "Same-origin Next.js API routes on port 3001." },
+    { "name": "API Service", "description": "NestJS api-service on port 3000." },
+    { "name": "WS Gateway", "description": "NestJS realtime gateway on port 3009." },
+    { "name": "ML Workers", "description": "FastAPI ml-workers service on port 8081." }
+  ],
+  "components": {
+    "securitySchemes": {
+      "sandboxCookies": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "cash_liquidity_sandbox_mode",
+        "description": "Set to 1 with cash_liquidity_active_role set to one of liquidity-manager, recon-analyst, settlements-specialist, risk-controller."
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "Neon Auth browser session cookie."
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Neon Auth JWT for api-service."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string" } }
+      },
+      "WorkspaceSnapshot": {
+        "type": "object",
+        "properties": {
+          "state": { "type": "object", "additionalProperties": true },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "WorkspaceAction": {
+        "type": "object",
+        "required": ["action"],
+        "properties": {
+          "action": { "type": "string", "example": "releases.approve" },
+          "payload": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "CopilotBriefingRequest": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string", "maxLength": 2000 },
+          "context_metrics": { "type": "object", "additionalProperties": true },
+          "contextMetrics": { "type": "object", "additionalProperties": true },
+          "top_k": { "type": "integer", "minimum": 3, "maximum": 5 },
+          "topK": { "type": "integer", "minimum": 3, "maximum": 5 },
+          "case_id": { "type": "string", "nullable": true },
+          "caseId": { "type": "string", "nullable": true },
+          "entity_id": { "type": "string", "nullable": true },
+          "entityId": { "type": "string", "nullable": true }
+        }
+      },
+      "SopCitation": {
+        "type": "object",
+        "properties": {
+          "sop_id": { "type": "string" },
+          "title": { "type": "string" },
+          "excerpt": { "type": "string" },
+          "similarity": { "type": "number" },
+          "source": { "type": "string" }
+        }
+      },
+      "CopilotBriefingResponse": {
+        "type": "object",
+        "properties": {
+          "briefing_id": { "type": "string" },
+          "briefing": { "type": "string" },
+          "citations": { "type": "array", "items": { "$ref": "#/components/schemas/SopCitation" } },
+          "numeric_verification": {
+            "type": "object",
+            "properties": {
+              "passed": { "type": "boolean" },
+              "verified_numbers": { "type": "array", "items": { "type": "number" } },
+              "ungrounded_numbers": { "type": "array", "items": { "type": "number" } },
+              "policy_action": { "type": "string" }
+            }
+          },
+          "model_name": { "type": "string" },
+          "guardrail_passed": { "type": "boolean" },
+          "latency_ms": { "type": "integer" },
+          "context_metrics": {
+            "type": "object",
+            "additionalProperties": { "type": "number" }
+          }
+        }
+      },
+      "AlertCase": {
+        "type": "object",
+        "properties": {
+          "case_id": { "type": "string" },
+          "entity_id": { "type": "string" },
+          "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+          "category": { "type": "string" },
+          "status": { "type": "string" },
+          "summary": { "type": "string" },
+          "metadata": { "type": "object", "nullable": true, "additionalProperties": true },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TransactionSample": {
+        "type": "object",
+        "required": ["amount"],
+        "properties": {
+          "transaction_id": { "type": "string", "nullable": true },
+          "amount": { "type": "number", "minimum": 0 },
+          "velocity_1h": { "type": "number", "minimum": 0, "default": 1 },
+          "counterparty_risk": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 },
+          "hour_of_day": { "type": "integer", "minimum": 0, "maximum": 23, "default": 12 },
+          "cross_border": { "type": "boolean", "default": false }
+        }
+      },
+      "AnomalyResultItem": {
+        "type": "object",
+        "properties": {
+          "index": { "type": "integer" },
+          "transaction_id": { "type": "string", "nullable": true },
+          "is_anomaly": { "type": "boolean" },
+          "anomaly_score": { "type": "number" },
+          "normalized_risk": { "type": "number" },
+          "reason_codes": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "AnomalyPredictResponse": {
+        "type": "object",
+        "properties": {
+          "entity_id": { "type": "string" },
+          "model": { "type": "string" },
+          "anomaly_count": { "type": "integer" },
+          "results": { "type": "array", "items": { "$ref": "#/components/schemas/AnomalyResultItem" } }
+        }
+      },
+      "FlowPoint": {
+        "type": "object",
+        "properties": {
+          "inflow": { "type": "number", "minimum": 0, "default": 0 },
+          "outflow": { "type": "number", "minimum": 0, "default": 0 },
+          "net_flow": { "type": "number", "nullable": true },
+          "hour_of_day": { "type": "integer", "minimum": 0, "maximum": 23, "default": 12 }
+        }
+      },
+      "LiquidityForecastRequest": {
+        "type": "object",
+        "required": ["account_id", "current_balance"],
+        "properties": {
+          "account_id": { "type": "string" },
+          "currency": { "type": "string", "default": "USD" },
+          "current_balance": { "type": "number" },
+          "minimum_buffer": { "type": "number", "default": 0 },
+          "horizon_hours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 24 },
+          "historical_flows": { "type": "array", "items": { "$ref": "#/components/schemas/FlowPoint" } }
+        }
+      },
+      "ForecastStep": {
+        "type": "object",
+        "properties": {
+          "step_hour": { "type": "integer" },
+          "predicted_net_flow": { "type": "number" },
+          "projected_balance": { "type": "number" },
+          "p10_balance": { "type": "number" },
+          "p50_balance": { "type": "number" },
+          "p90_balance": { "type": "number" }
+        }
+      },
+      "LiquidityForecastResponse": {
+        "type": "object",
+        "properties": {
+          "account_id": { "type": "string" },
+          "currency": { "type": "string" },
+          "model": { "type": "string" },
+          "horizon_hours": { "type": "integer" },
+          "min_projected_balance": { "type": "number" },
+          "breach_probability": { "type": "number" },
+          "forecasts": { "type": "array", "items": { "$ref": "#/components/schemas/ForecastStep" } }
+        }
+      },
+      "AccessAccount": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "name": { "type": "string" },
+          "workspaces": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["liquidity", "reconciliation", "settlements", "risk"] }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid session.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Forbidden": {
+        "description": "Role does not have access.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "BadRequest": {
+        "description": "Invalid request body or query.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "ServiceUnavailable": {
+        "description": "Database or upstream service unavailable.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    }
+  },
+  "paths": {
+    "/api/workspace-access": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Get current user access",
+        "description": "Returns the current session or sandbox user, admin flag, and allowed workspaces.",
+        "responses": {
+          "200": {
+            "description": "Current access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "email": { "type": "string" },
+                    "name": { "type": "string", "nullable": true },
+                    "sandbox": { "type": "boolean" },
+                    "isAdmin": { "type": "boolean" },
+                    "workspaces": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/admin/access": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "List workspace access accounts",
+        "description": "Admin only.",
+        "responses": {
+          "200": {
+            "description": "Access accounts",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "accounts": { "type": "array", "items": { "$ref": "#/components/schemas/AccessAccount" } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Create or update a workspace access account",
+        "description": "Admin only.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccessAccount" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated access accounts",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "accounts": { "type": "array", "items": { "$ref": "#/components/schemas/AccessAccount" } } } } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "delete": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Delete a workspace access account",
+        "description": "Admin only.",
+        "parameters": [
+          { "name": "email", "in": "query", "required": true, "schema": { "type": "string", "format": "email" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated access accounts",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "accounts": { "type": "array", "items": { "$ref": "#/components/schemas/AccessAccount" } } } } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/workspaces/{workspace}": {
+      "parameters": [
+        {
+          "name": "workspace",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "enum": ["settlements", "risk", "liquidity", "reconciliation", "shared"] }
+        }
+      ],
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Read workspace state",
+        "description": "Returns the shared workspace snapshot. Supports ETag with If-None-Match. Required role: settlements-specialist (settlements), risk-controller (risk), liquidity-manager (liquidity), recon-analyst (reconciliation), any valid role (shared).",
+        "parameters": [
+          { "name": "If-None-Match", "in": "header", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace snapshot",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkspaceSnapshot" } } }
+          },
+          "304": { "description": "Not modified" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "description": "Unknown workspace", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Run a workspace action",
+        "description": "Runs a workspace action such as feedback.record, patterns.setStatus, policies.approve, copilot.saveDraft, or breaks.setStatus. Role checks match GET.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkspaceAction" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace snapshot",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkspaceSnapshot" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "description": "Unknown workspace or action target", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "Action conflicts with current state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/settlements/live": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "List live transactions",
+        "description": "Recent Kafka-normalized transactions with match status, anomaly risk, and alert case count. Requires settlements-specialist or sandbox role.",
+        "responses": {
+          "200": {
+            "description": "Live transactions",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "transactions": { "type": "array", "items": { "type": "object", "additionalProperties": true } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Publish a sample live transaction",
+        "description": "Publishes a standard or high-value sample transaction to the Kafka raw transaction topic. Requires settlements-specialist or sandbox role.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "preset": { "type": "string", "enum": ["standard", "high_value"], "default": "standard" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Published event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queued": { "type": "boolean" },
+                    "topic": { "type": "string" },
+                    "eventId": { "type": "string" },
+                    "transaction": { "type": "object", "additionalProperties": true }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/treasury/overview": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Get treasury overview",
+        "description": "Positions, intraday series, feeds, exceptions, and cut-offs from the shared overview.",
+        "responses": {
+          "200": {
+            "description": "Treasury overview",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "source": { "type": "string" }, "generatedAt": { "type": "string", "format": "date-time" }, "positions": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "exceptions": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "intradaySeries": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "cutoffs": { "type": "array", "items": { "type": "object", "additionalProperties": true } }, "feeds": { "type": "array", "items": { "type": "object", "additionalProperties": true } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/copilot/context": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "Get live co-pilot metrics",
+        "description": "Computes role metrics from workspace tables and live pipeline counts on the server.",
+        "responses": {
+          "200": {
+            "description": "Live co-pilot context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "role": { "type": "string" },
+                    "workspace": { "type": "string" },
+                    "metrics": { "type": "object", "additionalProperties": { "type": "number" } },
+                    "source": { "type": "string", "enum": ["live"] }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/copilot/briefing": {
+      "post": {
+        "tags": ["Web API", "API Service"],
+        "servers": [
+          { "url": "http://127.0.0.1:3001", "description": "Web API (live server-side metrics)" },
+          { "url": "http://127.0.0.1:3000", "description": "api-service (client metrics)" }
+        ],
+        "summary": "Generate a co-pilot briefing",
+        "description": "Runs the RAG briefing and saves it. The web route uses live server-side metrics and ignores client metrics. The API service route uses context_metrics from the body.",
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }, { "sandboxCookies": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CopilotBriefingRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Co-pilot briefing",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CopilotBriefingResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "List recent co-pilot briefings",
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent briefings",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "briefings": { "type": "array", "items": { "type": "object", "additionalProperties": true } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/risk/alert-cases": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "List alert cases for the risk workspace",
+        "description": "Requires risk-controller or sandbox role.",
+        "responses": {
+          "200": {
+            "description": "Alert cases",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "alertCases": { "type": "array", "items": { "$ref": "#/components/schemas/AlertCase" } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/reconciliation/alert-cases": {
+      "get": {
+        "tags": ["Web API"],
+        "servers": [{ "url": "http://127.0.0.1:3001" }],
+        "summary": "List alert cases for the reconciliation workspace",
+        "description": "Requires recon-analyst or sandbox role.",
+        "responses": {
+          "200": {
+            "description": "Alert cases",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "alertCases": { "type": "array", "items": { "$ref": "#/components/schemas/AlertCase" } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/cases": {
+      "get": {
+        "tags": ["Web API", "API Service"],
+        "servers": [
+          { "url": "http://127.0.0.1:3001", "description": "Web API (returns cases and count)" },
+          { "url": "http://127.0.0.1:3000", "description": "api-service (paged alert cases)" }
+        ],
+        "summary": "List live AI alert cases",
+        "description": "Returns recent alert cases from the shared database. The API service supports limit and offset and caches for 30 seconds.",
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } },
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        ],
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }],
+        "responses": {
+          "200": {
+            "description": "Alert cases",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "cases": { "type": "array", "items": { "$ref": "#/components/schemas/AlertCase" } }, "count": { "type": "integer" } } } } }
+          },
+          "500": { "description": "Database error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/auth/{path}": {
+      "parameters": [
+        { "name": "path", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Neon Auth path, for example sign-in/email or get-session." }
+      ],
+      "get": { "tags": ["Web API"], "servers": [{ "url": "http://127.0.0.1:3001" }], "summary": "Neon Auth GET proxy", "responses": { "200": { "description": "Auth handler response" }, "500": { "description": "Auth is not configured" } } },
+      "post": { "tags": ["Web API"], "servers": [{ "url": "http://127.0.0.1:3001" }], "summary": "Neon Auth POST proxy", "description": "Sign-up paths return 403.", "responses": { "200": { "description": "Auth handler response" }, "403": { "description": "Account provisioning is disabled" }, "500": { "description": "Auth is not configured" } } },
+      "put": { "tags": ["Web API"], "servers": [{ "url": "http://127.0.0.1:3001" }], "summary": "Neon Auth PUT proxy", "responses": { "200": { "description": "Auth handler response" }, "500": { "description": "Auth is not configured" } } },
+      "patch": { "tags": ["Web API"], "servers": [{ "url": "http://127.0.0.1:3001" }], "summary": "Neon Auth PATCH proxy", "responses": { "200": { "description": "Auth handler response" }, "500": { "description": "Auth is not configured" } } },
+      "delete": { "tags": ["Web API"], "servers": [{ "url": "http://127.0.0.1:3001" }], "summary": "Neon Auth DELETE proxy", "responses": { "200": { "description": "Auth handler response" }, "500": { "description": "Auth is not configured" } } }
+    },
+    "/": {
+      "get": {
+        "tags": ["API Service"],
+        "servers": [{ "url": "http://127.0.0.1:3000" }],
+        "summary": "Service hello",
+        "responses": { "200": { "description": "OK", "content": { "text/plain": { "schema": { "type": "string", "example": "OK" } } } } }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["API Service", "WS Gateway", "ML Workers"],
+        "servers": [
+          { "url": "http://127.0.0.1:3000", "description": "api-service" },
+          { "url": "http://127.0.0.1:3009", "description": "ws-gateway" },
+          { "url": "http://127.0.0.1:8081", "description": "ml-workers" }
+        ],
+        "summary": "Health check",
+        "responses": {
+          "200": {
+            "description": "Service health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "service": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": ["API Service"],
+        "servers": [{ "url": "http://127.0.0.1:3000" }],
+        "summary": "Current authenticated user",
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }],
+        "responses": {
+          "200": {
+            "description": "Current user",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "user": { "type": "object", "additionalProperties": true } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/api/transactions/ingest": {
+      "post": {
+        "tags": ["API Service"],
+        "servers": [{ "url": "http://127.0.0.1:3000" }],
+        "summary": "Publish a raw transaction to Kafka",
+        "description": "Allowed roles: liquidity-manager, recon-analyst, settlements-specialist.",
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["entityId", "format"],
+                "properties": {
+                  "entityId": { "type": "string" },
+                  "format": { "type": "string", "enum": ["ISO20022_CAMT053", "SWIFT_MT940", "JSON"] },
+                  "rawContent": { "type": "string" },
+                  "transaction": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queued event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queued": { "type": "boolean" },
+                    "topic": { "type": "string" },
+                    "eventId": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/api/forecasts/liquidity": {
+      "post": {
+        "tags": ["API Service"],
+        "servers": [{ "url": "http://127.0.0.1:3000" }],
+        "summary": "Proxy a liquidity forecast request to ml-workers",
+        "description": "Allowed roles: liquidity-manager, risk-controller. Body matches ml-workers /predict/liquidity-forecast.",
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["account_id", "current_balance"],
+                "properties": {
+                  "account_id": { "type": "string" },
+                  "currency": { "type": "string", "default": "USD" },
+                  "current_balance": { "type": "number" },
+                  "minimum_buffer": { "type": "number", "default": 0 },
+                  "horizon_hours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 24 },
+                  "historical_flows": { "type": "array", "items": { "$ref": "#/components/schemas/FlowPoint" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Liquidity forecast",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LiquidityForecastResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/api/copilot/briefings": {
+      "get": {
+        "tags": ["API Service"],
+        "servers": [{ "url": "http://127.0.0.1:3000" }],
+        "summary": "List recent co-pilot briefings (API service)",
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }],
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent briefings",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "briefings": { "type": "array", "items": { "type": "object", "additionalProperties": true } } } } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/api/jobs": {
+      "post": {
+        "tags": ["API Service"],
+        "servers": [{ "url": "http://127.0.0.1:3000" }],
+        "summary": "Enqueue a domain job",
+        "description": "Allowed roles: all four treasury roles.",
+        "security": [{ "bearerAuth": [] }, { "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "enum": ["reconcile", "liquidity-forecast", "copilot-briefing"] },
+                  "data": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queued job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobId": { "type": "string", "nullable": true },
+                    "name": { "type": "string" },
+                    "status": { "type": "string", "example": "queued" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/stream/alerts": {
+      "get": {
+        "tags": ["WS Gateway"],
+        "servers": [{ "url": "http://127.0.0.1:3009" }],
+        "summary": "Server-sent events stream for alerts",
+        "responses": {
+          "200": {
+            "description": "text/event-stream with alert messages",
+            "content": { "text/event-stream": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/stream/balances": {
+      "get": {
+        "tags": ["WS Gateway"],
+        "servers": [{ "url": "http://127.0.0.1:3009" }],
+        "summary": "Server-sent events stream for balances",
+        "responses": {
+          "200": {
+            "description": "text/event-stream with balance messages",
+            "content": { "text/event-stream": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/stream/publish": {
+      "post": {
+        "tags": ["WS Gateway"],
+        "servers": [{ "url": "http://127.0.0.1:3009" }],
+        "summary": "Publish a realtime stream message",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["channel", "payload"],
+                "properties": {
+                  "channel": { "type": "string", "enum": ["alerts", "balances"] },
+                  "payload": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Published", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } } }
+        }
+      }
+    },
+    "/predict/anomaly": {
+      "post": {
+        "tags": ["ML Workers"],
+        "servers": [{ "url": "http://127.0.0.1:8081" }],
+        "summary": "Score transactions for anomalies",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["entity_id", "transactions"],
+                "properties": {
+                  "entity_id": { "type": "string" },
+                  "contamination": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 0.5, "default": 0.08 },
+                  "transactions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "$ref": "#/components/schemas/TransactionSample" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anomaly scores",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnomalyPredictResponse" } } }
+          },
+          "422": { "description": "Validation error" }
+        }
+      }
+    },
+    "/predict/liquidity-forecast": {
+      "post": {
+        "tags": ["ML Workers"],
+        "servers": [{ "url": "http://127.0.0.1:8081" }],
+        "summary": "Forecast hourly liquidity balances",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LiquidityForecastRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Liquidity forecast",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LiquidityForecastResponse" } } }
+          },
+          "422": { "description": "Validation error" }
+        }
+      }
+    },
+    "/copilot/briefing": {
+      "post": {
+        "tags": ["ML Workers"],
+        "servers": [{ "url": "http://127.0.0.1:8081" }],
+        "summary": "Generate a guardrailed briefing in ml-workers",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                  "query": { "type": "string", "minLength": 1 },
+                  "context_metrics": { "type": "object", "additionalProperties": true },
+                  "top_k": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Briefing with citations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "briefing": { "type": "string" },
+                    "citations": { "type": "array", "items": { "$ref": "#/components/schemas/SopCitation" } },
+                    "numeric_verification": { "type": "object", "additionalProperties": true }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "description": "Validation error" }
+        }
+      }
+    }
+  }
+}
