@@ -17,8 +17,8 @@ const WORKSPACE_METRICS: Record<
   Array<{ label: string; value: string; hint: string }>
 > = {
   "liquidity-manager": [
-    { label: "Intraday Cash Buffer", value: "$48.20M", hint: "+4.1% vs p10 floor" },
-    { label: "24h Net Flow Forecast", value: "+$6.40M", hint: "GBDT quantile model" },
+    { label: "Intraday Cash Buffer", value: "₹48.20M", hint: "+4.1% vs p10 floor" },
+    { label: "24h Net Flow Forecast", value: "+₹6.40M", hint: "GBDT quantile model" },
     { label: "Active Nostro Accounts", value: "14", hint: "USD / EUR / GBP" },
   ],
   "recon-analyst": [
