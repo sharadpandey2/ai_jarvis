@@ -79,26 +79,19 @@ export function useTreasuryData() {
     };
 
     const check = async () => {
-      try {
-        const res = await fetch(`${env.NEXT_PUBLIC_SERVER_URL}/health`);
-        if (!active) return;
-        const online = res.ok;
-        setGatewayOnline(online);
-        if (online) {
-          await loadLiveOverview();
-        } else {
-          setUsingSampleData(true);
+      const checkGateway = (async () => {
+        try {
+          const res = await fetch(`${env.NEXT_PUBLIC_SERVER_URL}/health`);
+          if (active) setGatewayOnline(res.ok);
+        } catch {
+          if (active) setGatewayOnline(false);
         }
-      } catch {
-        if (!active) return;
-        setGatewayOnline(false);
-        setUsingSampleData(true);
-      } finally {
-        if (active) setLoading(false);
-      }
+      })();
+      await Promise.all([checkGateway, loadLiveOverview()]);
+      if (active) setLoading(false);
     };
 
-    check();
+    void check();
     return () => {
       active = false;
     };

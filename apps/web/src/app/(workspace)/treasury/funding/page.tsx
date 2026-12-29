@@ -12,9 +12,9 @@ import {
 import { useTreasuryData } from "@/hooks/use-treasury-data";
 import { useWorkspaceState } from "@/hooks/use-workspace-state";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
-import { buildLiquiditySeed } from "@/lib/workspace-model";
+import { emptyLiquidityState } from "@/lib/workspace-model";
 
-const INITIAL_STATE = buildLiquiditySeed();
+const INITIAL_STATE = emptyLiquidityState();
 
 const STATUS_STYLE: Record<FundingStatus, string> = {
   suggested: "border-amber-200 bg-amber-50 text-amber-800",
@@ -30,7 +30,7 @@ const STATUS_LABEL: Record<FundingStatus, string> = {
 
 export default function TreasuryFundingPage() {
   const { usingSampleData, gatewayOnline, totals } = useTreasuryData();
-  const { state, apply } = useWorkspaceState("liquidity", INITIAL_STATE);
+  const { state, apply, loading, error } = useWorkspaceState("liquidity", INITIAL_STATE);
   const options = state.funding;
   const auditLog = state.fundingAudit;
   const [reviewId, setReviewId] = useState<string | null>(null);
@@ -82,6 +82,16 @@ export default function TreasuryFundingPage() {
       openExceptionsCount={totals.openExceptions}
     >
       <div className="mx-auto max-w-7xl space-y-6">
+        {loading && (
+          <p className="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs text-slate-600">
+            Loading funding data from the database...
+          </p>
+        )}
+        {error && (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {error}
+          </p>
+        )}
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Awaiting Sign-off"

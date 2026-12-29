@@ -10,10 +10,10 @@ import {
   type TreasuryRoleId,
 } from "@/lib/role-access";
 import {
-  buildLiquiditySeed,
   buildReconciliationSeed,
   buildRiskSeed,
   buildSettlementsSeed,
+  emptyLiquidityState,
   type WorkspaceKey,
 } from "@/lib/workspace-model";
 
@@ -52,7 +52,7 @@ interface RecentBriefing {
 function seedForRole(role: TreasuryRoleId): unknown {
   switch (role) {
     case "liquidity-manager":
-      return buildLiquiditySeed();
+      return emptyLiquidityState();
     case "recon-analyst":
       return buildReconciliationSeed();
     case "settlements-specialist":

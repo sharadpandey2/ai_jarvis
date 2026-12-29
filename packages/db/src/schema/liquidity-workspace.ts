@@ -81,3 +81,58 @@ export const liquidityAnomalies = pgTable("liquidity_anomalies", {
   recommendedAction: text("recommended_action").notNull(),
   status: text("status").notNull(),
 });
+
+/** BCBS 248 metrics displayed in the Liquidity Manager workspace. */
+export const liquidityBcbsMetrics = pgTable("liquidity_bcbs_metrics", {
+  id: text("id").primaryKey(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  metric: text("metric").notNull(),
+  definition: text("definition").notNull(),
+  metricValue: text("metric_value").notNull(),
+  limitText: text("limit_text").notNull(),
+  utilizationPct: doublePrecision("utilization_pct"),
+  status: text("status").notNull(),
+  updatedUtc: text("updated_utc").notNull(),
+});
+
+/** Cash and position ladder rows for the Liquidity Manager workspace. */
+export const liquidityPositionLadder = pgTable("liquidity_position_ladder", {
+  id: text("id").primaryKey(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  currency: text("currency").notNull(),
+  bank: text("bank").notNull(),
+  accountNumber: text("account_number").notNull(),
+  accountType: text("account_type").notNull(),
+  openingBalance: doublePrecision("opening_balance").notNull(),
+  expectedBalance: doublePrecision("expected_balance").notNull(),
+  actualBalance: doublePrecision("actual_balance").notNull(),
+  liquidityBuffer: doublePrecision("liquidity_buffer").notNull(),
+  usdEquivalent: doublePrecision("usd_equivalent").notNull(),
+  overdraftLimit: doublePrecision("overdraft_limit").notNull(),
+  cutoffRail: text("cutoff_rail").notNull(),
+  cutoffUtc: text("cutoff_utc").notNull(),
+  cutoffMinutesRemaining: integer("cutoff_minutes_remaining").notNull(),
+  lastUpdatedUtc: text("last_updated_utc").notNull(),
+});
+
+/** Intraday forecast points used by the liquidity forecast and stress views. */
+export const liquidityForecastPoints = pgTable("liquidity_forecast_points", {
+  id: text("id").primaryKey(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  timeLabel: text("time_label").notNull(),
+  expected: doublePrecision("expected").notNull(),
+  actual: doublePrecision("actual"),
+  forecast: doublePrecision("forecast"),
+  bandLow: doublePrecision("band_low"),
+  bandHigh: doublePrecision("band_high"),
+});
+
+/** Stress scenario definitions shown on the liquidity forecast page. */
+export const liquidityStressScenarios = pgTable("liquidity_stress_scenarios", {
+  id: text("id").primaryKey(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  shockUsdM: doublePrecision("shock_usd_m").notNull(),
+  shockFromTime: text("shock_from_time").notNull(),
+});

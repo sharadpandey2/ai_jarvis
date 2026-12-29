@@ -6,14 +6,17 @@ import { IntradayPositionChart } from "@/components/charts/intraday-position-cha
 import { StatCard } from "@/components/cards/stat-card";
 import { AppShell } from "@/components/layout/app-shell";
 import {
-  FORECAST_SERIES,
   MIN_OPERATING_BALANCE_USD_M,
-  STRESS_SCENARIOS,
   buildStressSeries,
   summarizeStress,
   type StressSummary,
 } from "@/features/treasury/data";
 import { useTreasuryData } from "@/hooks/use-treasury-data";
+import { useWorkspaceState } from "@/hooks/use-workspace-state";
+import { formatCurrencyCompact } from "@/lib/treasury-data";
+import { emptyLiquidityState } from "@/lib/workspace-model";
+
+const INITIAL_STATE = emptyLiquidityState();
 
 const SUMMARY_STYLE: Record<StressSummary["status"], string> = {
   ok: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -29,21 +32,44 @@ const SUMMARY_LABEL: Record<StressSummary["status"], string> = {
 
 export default function LiquidityForecastPage() {
   const { usingSampleData, gatewayOnline, totals } = useTreasuryData();
+  const { state, loading, error } = useWorkspaceState("liquidity", INITIAL_STATE);
   const [scenarioId, setScenarioId] = useState("base");
 
   const results = useMemo(
     () =>
-      STRESS_SCENARIOS.map((scenario) => {
-        const series = buildStressSeries(FORECAST_SERIES, scenario);
+      state.stressScenarios.map((scenario) => {
+        const series = buildStressSeries(state.forecastSeries, scenario);
         return { scenario, series, summary: summarizeStress(series) };
       }),
-    [],
+    [state.forecastSeries, state.stressScenarios],
   );
 
-  const active = results.find((r) => r.scenario.id === scenarioId) ?? results[0]!;
+  const active =
+    results.find((r) => r.scenario.id === scenarioId) ?? results[0] ?? null;
+
+  if (!active) {
+    return (
+      <AppShell
+        title="Forecast & Stress Testing"
+        usingSampleData={usingSampleData}
+        gatewayOnline={gatewayOnline}
+        openExceptionsCount={totals.openExceptions}
+      >
+        <div className="mx-auto max-w-7xl space-y-6">
+          <p className="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs text-slate-600">
+            {loading
+              ? "Loading forecast data from the database..."
+              : (error ?? "No forecast data is stored in the database yet.")}
+          </p>
+        </div>
+      </AppShell>
+    );
+  }
+
   const forecastRows = active.series.filter(
     (p) => p.forecast !== null && p.bandLow !== null && p.bandHigh !== null,
   );
+  const suggestedFunding = state.funding.find((option) => option.status === "suggested");
 
   return (
     <AppShell
@@ -230,15 +256,17 @@ export default function LiquidityForecastPage() {
           <div className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
             <h3 className="text-sm font-semibold text-slate-900">Shortfall Windows</h3>
             <p className="mt-1 text-xs text-slate-500">
-              15:30 UTC projected p10 dips to ₹94.10M due to unsettled DvP delivery
-              #CS-88412.
+              {active.summary.breachTime && active.summary.shortfallUsdM > 0
+                ? `${active.summary.breachTime} UTC projected p10 balance is ₹${active.summary.minBalanceUsdM.toFixed(2)}M, below the floor by ₹${active.summary.shortfallUsdM.toFixed(2)}M.`
+                : "No shortfall window in this scenario."}
             </p>
           </div>
           <div className="rounded-xl border border-white/80 bg-white/75 p-5 shadow-lg shadow-sky-100/50 backdrop-blur-sm">
             <h3 className="text-sm font-semibold text-slate-900">Suggested Funding</h3>
             <p className="mt-1 text-xs text-slate-500">
-              Draw ₹5.00M intraday repo from Citibank Custody (CUST-USD-0411) — requires
-              operator confirmation.
+              {suggestedFunding
+                ? `${suggestedFunding.facility} ${formatCurrencyCompact(suggestedFunding.amount, suggestedFunding.currency)} from ${suggestedFunding.sourceAccount} — requires operator confirmation.`
+                : "No funding instruction is awaiting sign-off."}
             </p>
           </div>
         </div>
