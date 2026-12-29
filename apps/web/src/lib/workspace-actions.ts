@@ -320,7 +320,7 @@ export async function readWorkspaceState(
     return readDomainWorkspace("risk", buildRiskSeed());
   }
   if (workspace === "liquidity") {
-    return getOrSeedWorkspace("liquidity", buildLiquiditySeed());
+    return readDomainWorkspace("liquidity", buildLiquiditySeed());
   }
   if (workspace === "reconciliation") {
     return readDomainWorkspace("reconciliation", buildReconciliationSeed());
@@ -1130,7 +1130,7 @@ async function runLiquidityAction(
   switch (action) {
     case "funding.decide": {
       const { id, decision } = parse(fundingDecisionPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const option = state.funding.find((entry) => entry.id === id);
         if (!option) {
           throw new WorkspaceActionError(404, `Funding instruction ${id} was not found.`);
@@ -1167,7 +1167,7 @@ async function runLiquidityAction(
 
     case "bcbs.breach.setStatus": {
       const { id, status } = parse(acknowledgementPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const breach = state.bcbsBreaches.find((entry) => entry.id === id);
         if (!breach) {
           throw new WorkspaceActionError(404, `BCBS breach ${id} was not found.`);
@@ -1179,7 +1179,7 @@ async function runLiquidityAction(
 
     case "bcbs.resubmission.setStatus": {
       const { id, status } = parse(resubmissionStatusPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const resubmission = state.bcbsResubmissions.find((entry) => entry.id === id);
         if (!resubmission) {
           throw new WorkspaceActionError(404, `Resubmission ${id} was not found.`);
@@ -1191,7 +1191,7 @@ async function runLiquidityAction(
 
     case "anomalies.setStatus": {
       const { id, status } = parse(acknowledgementPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const anomaly = state.anomalies.find((entry) => entry.id === id);
         if (!anomaly) {
           throw new WorkspaceActionError(404, `Anomaly ${id} was not found.`);
