@@ -67,7 +67,7 @@ export class AppService implements OnModuleDestroy {
   }
 
   async createCaseFromAnomaly(event: AnomalyScoredEvent) {
-    if (!event.isAnomaly && event.normalizedRisk < 0.75) {
+    if (!event.isAnomaly) {
       return { created: false };
     }
     const record: AlertCaseRecord = {

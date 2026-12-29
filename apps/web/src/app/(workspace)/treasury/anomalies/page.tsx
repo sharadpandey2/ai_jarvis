@@ -13,9 +13,9 @@ import {
 import { useTreasuryData } from "@/hooks/use-treasury-data";
 import { useWorkspaceState } from "@/hooks/use-workspace-state";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
-import { buildLiquiditySeed } from "@/lib/workspace-model";
+import { emptyLiquidityState } from "@/lib/workspace-model";
 
-const INITIAL_STATE = buildLiquiditySeed();
+const INITIAL_STATE = emptyLiquidityState();
 
 const SEVERITY_STYLE: Record<LiquidityAnomaly["severity"], string> = {
   critical: "border-rose-200 bg-rose-50 text-rose-700",
@@ -38,7 +38,7 @@ const TYPE_FILTERS: Array<"all" | AnomalyType> = [
 
 export default function TreasuryAnomaliesPage() {
   const { usingSampleData, gatewayOnline, totals } = useTreasuryData();
-  const { state, apply } = useWorkspaceState("liquidity", INITIAL_STATE);
+  const { state, apply, loading, error } = useWorkspaceState("liquidity", INITIAL_STATE);
   const anomalies = state.anomalies;
   const [severityFilter, setSeverityFilter] = useState<"all" | LiquidityAnomaly["severity"]>(
     "all",
@@ -59,11 +59,11 @@ export default function TreasuryAnomaliesPage() {
   const openCount = anomalies.filter((a) => a.status === "open").length;
   const criticalCount = anomalies.filter((a) => a.severity === "critical").length;
   const highCount = anomalies.filter((a) => a.severity === "high").length;
-  const earliestCutoff = Math.min(
-    ...anomalies
-      .filter((a) => a.status !== "acknowledged")
-      .map((a) => a.minutesToCutoff),
-  );
+  const cutoffCandidates = anomalies
+    .filter((a) => a.status !== "acknowledged")
+    .map((a) => a.minutesToCutoff);
+  const earliestCutoff =
+    cutoffCandidates.length > 0 ? Math.min(...cutoffCandidates) : 0;
 
   const setStatus = async (id: string, status: AnomalyStatus) => {
     const result = await apply("anomalies.setStatus", { id, status });
@@ -86,6 +86,16 @@ export default function TreasuryAnomaliesPage() {
       openExceptionsCount={totals.openExceptions}
     >
       <div className="mx-auto max-w-7xl space-y-6">
+        {loading && (
+          <p className="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs text-slate-600">
+            Loading anomaly alert data from the database...
+          </p>
+        )}
+        {error && (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {error}
+          </p>
+        )}
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Open Alerts"

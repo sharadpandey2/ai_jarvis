@@ -1,6 +1,6 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import { getAuth } from "@/lib/auth/server";
 import {
   ROLE_STORAGE_KEY,
   SANDBOX_STORAGE_KEY,
@@ -26,15 +26,10 @@ export default async function DashboardPage({
 
   if (!isSandbox) {
     try {
-      const session = await authClient.getSession({
-        fetchOptions: {
-          headers: await headers(),
-          throw: true,
-        },
-      });
-      if (session?.user) {
+      const { data: session, error } = await getAuth().getSession();
+      if (!error && session?.user) {
         sessionUser = {
-          name: session.user.name,
+          name: session.user.name ?? null,
           email: session.user.email,
         };
       }

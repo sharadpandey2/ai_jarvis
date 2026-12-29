@@ -1,12 +1,26 @@
 import 'reflect-metadata';
-import fs from 'node:fs';
+import './env.js';
 import net from 'node:net';
 import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { AppModule, ObserveInstrument } from './app.module.js';
 
-for (const file of ['.env.local', '.env']) {
-  if (fs.existsSync(file)) process.loadEnvFile(file);
+function brokerReachable(broker: string, timeoutMs = 1500): Promise<boolean> {
+  const first = broker.split(',')[0]!.trim();
+  const separator = first.lastIndexOf(':');
+  const host = separator === -1 ? first : first.slice(0, separator);
+  const port = separator === -1 ? 9092 : Number(first.slice(separator + 1));
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    const finish = (reachable: boolean) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(reachable);
+    };
+    socket.setTimeout(timeoutMs, () => finish(false));
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+  });
 }
 
 function brokerReachable(broker: string, timeoutMs = 1500): Promise<boolean> {

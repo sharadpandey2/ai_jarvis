@@ -20,17 +20,24 @@ export default function ForgotPasswordPage() {
     }
     setSubmitting(true);
     try {
-      await authClient.requestPasswordReset({
+      const result = await authClient.requestPasswordReset({
         email,
         redirectTo: `${window.location.origin}/login`,
       });
+      if (result?.error) {
+        toast.error(result.error.message || "Reset request failed");
+        return;
+      }
       setSent(true);
       toast.success("Password reset request sent", {
         description: "Check your inbox for the reset link.",
       });
-    } catch {
-      toast.error("Cannot reach the server", {
-        description: "Check that the API server is running on port 3000.",
+    } catch (error) {
+      toast.error("Password reset request failed", {
+        description:
+          error instanceof Error && error.message
+            ? error.message
+            : "Check that the web app is running and try again.",
       });
     } finally {
       setSubmitting(false);

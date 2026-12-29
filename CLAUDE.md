@@ -27,7 +27,9 @@ This file provides context about the project for AI assistants.
 
 ### Authentication
 - Provider: better-auth-organizations
-- Web app: Neon Auth via `@neon/auth` (proxy at `/api/auth/[...path]`, env from root `.env.local`)
+- Web app: Neon Auth (Managed Better Auth) via `@neon/auth` (proxy at `/api/auth/[...path]`, env from root `.env.local`)
+- Workspace, shared, and overview pages require a Neon Auth session (sandbox mode cookie is allowed)
+- API gateway: better-auth-organizations
 
 ### Additional Features
 - Testing: vitest

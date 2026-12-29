@@ -7,12 +7,15 @@ import { AppShell } from "@/components/layout/app-shell";
 import {
   LADDER_RISK_LABEL,
   LADDER_RISK_STYLE,
-  POSITION_LADDER,
   getLadderMetrics,
   type LadderRisk,
 } from "@/features/treasury/data";
 import { useTreasuryData } from "@/hooks/use-treasury-data";
+import { useWorkspaceState } from "@/hooks/use-workspace-state";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
+import { emptyLiquidityState } from "@/lib/workspace-model";
+
+const INITIAL_STATE = emptyLiquidityState();
 
 function formatTimer(totalSeconds: number): string {
   const safe = Math.max(0, totalSeconds);
@@ -33,6 +36,7 @@ export default function CashPositionPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [riskFilter, setRiskFilter] = useState<"all" | LadderRisk>("all");
   const { usingSampleData, gatewayOnline, cutoffs, totals } = useTreasuryData();
+  const { state, loading, error } = useWorkspaceState("liquidity", INITIAL_STATE);
 
   const [timers, setTimers] = useState<Record<string, number>>(() =>
     Object.fromEntries(cutoffs.map((c) => [c.id, c.minutesRemaining * 60])),
@@ -53,11 +57,11 @@ export default function CashPositionPage() {
 
   const rows = useMemo(
     () =>
-      POSITION_LADDER.map((row) => ({
+      state.positionLadder.map((row) => ({
         ...row,
         metrics: getLadderMetrics(row),
       })),
-    [],
+    [state.positionLadder],
   );
 
   const filtered = rows.filter((row) => {
@@ -95,6 +99,16 @@ export default function CashPositionPage() {
       onSearchChange={setSearchQuery}
     >
       <div className="mx-auto max-w-7xl space-y-6">
+        {loading && (
+          <p className="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs text-slate-600">
+            Loading cash position data from the database...
+          </p>
+        )}
+        {error && (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {error}
+          </p>
+        )}
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Total Cash (USD Eq.)" value={formatCurrencyCompact(totalCashUsd, "USD")} />
           <StatCard

@@ -5,6 +5,16 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function handle(request: Request, context: RouteContext, method: Method) {
   try {
+    const pathname = new URL(request.url).pathname;
+    if (method === "POST" && pathname.includes("/sign-up")) {
+      return Response.json(
+        {
+          error:
+            "Account provisioning is disabled. Contact the administrator for access.",
+        },
+        { status: 403 },
+      );
+    }
     return await getAuth().handler()[method](request, context);
   } catch {
     return new Response("Auth is not configured", { status: 500 });

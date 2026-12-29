@@ -1,0 +1,61 @@
+{
+  "feature_names": [
+    "log_amount",
+    "velocity_1h",
+    "counterparty_risk",
+    "hour_sin",
+    "hour_cos",
+    "is_off_hours",
+    "cross_border"
+  ],
+  "version": "if-v2",
+  "trained_at": "2026-12-28T21:52:27.564852+00:00",
+  "samples": {
+    "synthetic": 512,
+    "real_normal": 4,
+    "total": 516
+  },
+  "contamination": 0.04,
+  "feature_stats": {
+    "mean": [
+      8.516260639309602,
+      2.4970847755734464,
+      0.13515915591249564,
+      -0.1904903419818841,
+      -0.6505798689240099,
+      0.0,
+      0.16472868217054262
+    ],
+    "std": [
+      0.8463633219569378,
+      0.8804005529977642,
+      0.06654031431503118,
+      0.6605871877315308,
+      0.32262025845782166,
+      0.05,
+      0.37093549768241285
+    ]
+  },
+  "evaluation": {
+    "threshold": 0.7,
+    "samples": 600,
+    "confusion": {
+      "tp": 300,
+      "tn": 291,
+      "fp": 9,
+      "fn": 0
+    },
+    "accuracy": 0.985,
+    "precision": 0.9709,
+    "recall": 1.0,
+    "f1": 0.9852,
+    "by_kind_positive_rate": {
+      "combined": 1.0,
+      "high_risk": 1.0,
+      "high_value": 1.0,
+      "high_velocity": 1.0,
+      "normal": 0.03,
+      "off_hours": 1.0
+    }
+  }
+}

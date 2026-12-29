@@ -14,7 +14,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import SignInForm from "@/components/sign-in-form";
-import SignUpForm from "@/components/sign-up-form";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   TREASURY_ROLES,
@@ -42,7 +41,6 @@ const ROLE_PILL: Record<TreasuryRoleId, string> = {
 export default function RoleLoginView({ roleId }: { roleId: TreasuryRoleId }) {
   const role = TREASURY_ROLES[roleId];
   const RoleIcon = ROLE_ICONS[roleId];
-  const [authTab, setAuthTab] = useState<"signin" | "signup">("signin");
   const [sandbox, setSandbox] = useState(false);
 
   useEffect(() => {
@@ -157,40 +155,12 @@ export default function RoleLoginView({ roleId }: { roleId: TreasuryRoleId }) {
           <Card className="rounded-2xl border border-white/80 bg-white/80 text-slate-900 shadow-2xl shadow-sky-200/60 ring-0 backdrop-blur-xl">
             <CardContent className="space-y-5 p-6 sm:p-7">
               <p className="text-xs text-slate-600">
-                Sign in or provision an account for the{" "}
+                Sign in to the{" "}
                 <span className="font-medium text-slate-900">{role.label}</span> workspace.
+                Accounts are created by the administrator.
               </p>
 
-              <div className="grid grid-cols-2 rounded-xl border border-sky-100 bg-sky-50/60 p-1">
-                <button
-                  type="button"
-                  onClick={() => setAuthTab("signin")}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
-                    authTab === "signin"
-                      ? "bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-md shadow-pink-200/60"
-                      : "text-slate-500 hover:text-sky-700"
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthTab("signup")}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
-                    authTab === "signup"
-                      ? "bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-md shadow-pink-200/60"
-                      : "text-slate-500 hover:text-sky-700"
-                  }`}
-                >
-                  Provision Account
-                </button>
-              </div>
-
-              {authTab === "signin" ? (
-                <SignInForm selectedRole={roleId} roleLocked />
-              ) : (
-                <SignUpForm selectedRole={roleId} roleLocked />
-              )}
+              <SignInForm selectedRole={roleId} roleLocked />
 
               <div className="border-t border-sky-100 pt-4">
                 <Link

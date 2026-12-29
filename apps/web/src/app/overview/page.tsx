@@ -143,7 +143,7 @@ export default function OverviewPage() {
                   Intraday Cash Position (Expected vs. Actual)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Aggregate USD equivalent across Nostro &amp; Custodian rails
+                  Aggregate INR equivalent across Nostro &amp; Custodian rails
                 </p>
               </div>
               <Link

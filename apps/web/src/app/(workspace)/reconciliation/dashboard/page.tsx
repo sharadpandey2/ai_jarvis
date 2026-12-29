@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { ArrowRight, GitCompareArrows, SearchCode } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { LiveAlertCases } from "@/components/risk/live-alert-cases";
 import { useTreasuryData } from "@/hooks/use-treasury-data";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
 
@@ -122,6 +123,11 @@ export default function ReconciliationDashboardPage() {
             </div>
           </div>
         </section>
+
+        <LiveAlertCases
+          endpoint="/api/reconciliation/alert-cases"
+          description="Anomaly, graph, and reconciliation alerts from the Kafka pipeline, shown for triage."
+        />
       </div>
     </AppShell>
   );

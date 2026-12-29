@@ -55,10 +55,10 @@ export const RECON_ITEMS: ReconItem[] = [
 export const RECON_COPILOT_BRIEF = {
   title: "Reconciliation Desk Briefing",
   summary:
-    "Two breaks need analyst action: the USD 5.00M Nostro shortfall on NOSTRO-USD-0014 and the GBP 350K unmatched CHAPS wire on NOSTRO-GBP-0032.",
+    "Two breaks need analyst action: the ₹5.00M Nostro shortfall on NOSTRO-USD-0014 and the GBP 350K unmatched CHAPS wire on NOSTRO-GBP-0032.",
   actions: [
     "Re-trigger the SAP ERP payment batch sync for the GBP 350K wire.",
-    "Link SWIFT MT942 evidence to the USD 5.00M break on NOSTRO-USD-0014.",
+    "Link SWIFT MT942 evidence to the ₹5.00M break on NOSTRO-USD-0014.",
     "Close the matched EUR and custody accounts to keep auto-match above 85%.",
   ],
 };
@@ -113,7 +113,7 @@ export const BREAK_QUEUE: BreakQueueItem[] = [
     slaMinutes: 28,
     confidence: 61,
     summary:
-      "Ledger expects USD 42.50M but the statement shows USD 37.50M. The USD 5.00M DvP receipt is not posted.",
+      "Ledger expects ₹42.50M but the statement shows ₹37.50M. The ₹5.00M DvP receipt is not posted.",
     status: "open",
   },
   {
@@ -250,7 +250,7 @@ export interface MatchWorkspace {
 export const MATCH_WORKSPACES: MatchWorkspace[] = [
   {
     breakId: "BRK-2001",
-    title: "USD 5.00M DvP receipt not posted on NOSTRO-USD-0014",
+    title: "₹5.00M DvP receipt not posted on NOSTRO-USD-0014",
     ledger: {
       ref: "LED-88412",
       source: "Internal Ledger (ERP)",
@@ -273,7 +273,7 @@ export const MATCH_WORKSPACES: MatchWorkspace[] = [
     },
     fields: [
       { field: "Reference", ledger: "LED-88412", bank: "Not found", matched: false },
-      { field: "Amount", ledger: "USD 5,000,000", bank: "Not posted", matched: false },
+      { field: "Amount", ledger: "₹5,000,000", bank: "Not posted", matched: false },
       { field: "Value date", ledger: "2026-12-22", bank: "2026-12-22", matched: true },
       { field: "Counterparty", ledger: "Clearstream Banking", bank: "—", matched: false },
     ],
@@ -460,7 +460,7 @@ export const CASE_THREADS: CaseThread[] = [
   {
     caseId: "CASE-2041",
     breakId: "BRK-2001",
-    title: "USD 5.00M Nostro shortfall — failed DvP delivery",
+    title: "₹5.00M Nostro shortfall — failed DvP delivery",
     account: "NOSTRO-USD-0014",
     amount: 5_000_000,
     currency: "USD",
@@ -481,7 +481,7 @@ export const CASE_THREADS: CaseThread[] = [
         timestampUtc: "11:30 UTC",
         system: "Settlement",
         title: "DvP instruction sent to custodian",
-        detail: "Instruction #CS-88412 sent to Clearstream for USD 5.00M against securities.",
+        detail: "Instruction #CS-88412 sent to Clearstream for ₹5.00M against securities.",
         ref: "CS-88412",
         status: "ok",
       },
@@ -499,7 +499,7 @@ export const CASE_THREADS: CaseThread[] = [
         timestampUtc: "13:47 UTC",
         system: "Ledger",
         title: "Expected cash receipt not posted",
-        detail: "Ledger still expects USD 5.00M on NOSTRO-USD-0014 for value date today.",
+        detail: "Ledger still expects ₹5.00M on NOSTRO-USD-0014 for value date today.",
         ref: "LED-88412",
         status: "warning",
       },
@@ -508,7 +508,7 @@ export const CASE_THREADS: CaseThread[] = [
         timestampUtc: "13:52 UTC",
         system: "SWIFT",
         title: "MT942 shows shortfall",
-        detail: "JPMorgan MT942 shows actual USD 37.50M vs expected USD 42.50M.",
+        detail: "JPMorgan MT942 shows actual ₹37.50M vs expected ₹42.50M.",
         ref: "MT942-0014",
         status: "warning",
       },
@@ -517,7 +517,7 @@ export const CASE_THREADS: CaseThread[] = [
         timestampUtc: "14:10 UTC",
         system: "Treasury",
         title: "Repo drawdown suggested",
-        detail: "Funding engine suggests USD 5.00M intraday repo drawdown from CUST-USD-0411.",
+        detail: "Funding engine suggests ₹5.00M intraday repo drawdown from CUST-USD-0411.",
         ref: "FND-301",
         status: "ok",
       },
@@ -639,16 +639,16 @@ export const COPILOT_CASES: CopilotCase[] = [
   {
     caseId: "CASE-2041",
     breakId: "BRK-2001",
-    title: "USD 5.00M Nostro shortfall on NOSTRO-USD-0014",
+    title: "₹5.00M Nostro shortfall on NOSTRO-USD-0014",
     explanation:
-      "The USD 5.00M DvP receipt #CS-88412 did not post to NOSTRO-USD-0014. Clearstream failed the collateral allocation at 13:45 UTC, so the cash leg was not released. The JPMorgan MT942 shows USD 37.50M actual against USD 42.50M expected. The gap is USD 5.00M and the Fedwire cut-off is 15:00 UTC.",
+      "The ₹5.00M DvP receipt #CS-88412 did not post to NOSTRO-USD-0014. Clearstream failed the collateral allocation at 13:45 UTC, so the cash leg was not released. The JPMorgan MT942 shows ₹37.50M actual against ₹42.50M expected. The gap is ₹5.00M and the Fedwire cut-off is 15:00 UTC.",
     citations: [
       {
         id: "CIT-1",
         source: "SWIFT MT942",
         reference: "JPMorgan MT942, 14:05 UTC",
         excerpt:
-          "Account NOSTRO-USD-0014 actual balance USD 37,500,000. No credit for reference CS-88412.",
+          "Account NOSTRO-USD-0014 actual balance ₹37,500,000. No credit for reference CS-88412.",
         trust: "Verified",
       },
       {
@@ -656,7 +656,7 @@ export const COPILOT_CASES: CopilotCase[] = [
         source: "Ledger",
         reference: "LED-88412",
         excerpt:
-          "Expected incoming DvP cash receipt USD 5,000,000, value date 2026-12-22, counterparty Clearstream Banking.",
+          "Expected incoming DvP cash receipt ₹5,000,000, value date 2026-12-22, counterparty Clearstream Banking.",
         trust: "Verified",
       },
       {
@@ -681,7 +681,7 @@ export const COPILOT_CASES: CopilotCase[] = [
         id: "POL-1",
         title: "Intraday Break Escalation Policy",
         document: "Treasury Ops Policy v3.1",
-        body: "Breaks above USD 1.00M on a Nostro account must be escalated to the Liquidity Manager before the rail cut-off.",
+        body: "Breaks above ₹1.00M on a Nostro account must be escalated to the Liquidity Manager before the rail cut-off.",
       },
       {
         id: "POL-2",
@@ -696,16 +696,16 @@ export const COPILOT_CASES: CopilotCase[] = [
         kind: "Bank Inquiry",
         recipient: "JPMorgan Chase NY — Nostro Operations",
         subject:
-          "Inquiry: DvP instruction #CS-88412 — USD 5.00M cash leg not received on NOSTRO-USD-0014",
-        body: "Dear Nostro Operations team,\n\nOur records show an expected incoming DvP cash receipt of USD 5.00M (instruction #CS-88412) for value date 22 Dec 2026 on NOSTRO-USD-0014. Your MT942 at 14:05 UTC shows an actual balance of USD 37.50M with no credit for this reference.\n\nPlease confirm whether Clearstream released the cash leg and share the payment reference if it was sent. Our Fedwire cut-off is 15:00 UTC.\n\nRegards,\nReconciliation Desk",
+          "Inquiry: DvP instruction #CS-88412 — ₹5.00M cash leg not received on NOSTRO-USD-0014",
+        body: "Dear Nostro Operations team,\n\nOur records show an expected incoming DvP cash receipt of ₹5.00M (instruction #CS-88412) for value date 22 Dec 2026 on NOSTRO-USD-0014. Your MT942 at 14:05 UTC shows an actual balance of ₹37.50M with no credit for this reference.\n\nPlease confirm whether Clearstream released the cash leg and share the payment reference if it was sent. Our Fedwire cut-off is 15:00 UTC.\n\nRegards,\nReconciliation Desk",
       },
       {
         id: "DRF-2",
         kind: "Treasury Escalation",
         recipient: "A. Mehta — Liquidity Manager",
         subject:
-          "Escalation: USD 5.00M Nostro shortfall — BRK-2001 / EXC-2041 — Fedwire cut-off 15:00 UTC",
-        body: "Hi A. Mehta,\n\nBreak BRK-2001 is open on NOSTRO-USD-0014. USD 5.00M DvP receipt #CS-88412 did not post because Clearstream failed the collateral allocation at 13:45 UTC. The account is USD 5.00M below the expected position.\n\nA USD 5.00M intraday repo drawdown (FND-301) is suggested before the 15:00 UTC Fedwire cut-off. Please review and sign off in the Funding & Approval Queue.\n\nRegards,\nReconciliation Desk",
+          "Escalation: ₹5.00M Nostro shortfall — BRK-2001 / EXC-2041 — Fedwire cut-off 15:00 UTC",
+        body: "Hi A. Mehta,\n\nBreak BRK-2001 is open on NOSTRO-USD-0014. ₹5.00M DvP receipt #CS-88412 did not post because Clearstream failed the collateral allocation at 13:45 UTC. The account is ₹5.00M below the expected position.\n\nA ₹5.00M intraday repo drawdown (FND-301) is suggested before the 15:00 UTC Fedwire cut-off. Please review and sign off in the Funding & Approval Queue.\n\nRegards,\nReconciliation Desk",
       },
     ],
   },

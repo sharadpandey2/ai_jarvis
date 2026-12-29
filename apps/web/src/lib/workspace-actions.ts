@@ -27,7 +27,7 @@ import {
   type WorkspaceKey,
 } from "@/lib/workspace-model";
 import type { AuditReviewEvent } from "@/features/risk/governance-data";
-import { COPILOT_CASES } from "@/features/reconciliation/data";
+import { publishOperatorFeedback } from "@/lib/kafka-producer";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
 
 export class WorkspaceActionError extends Error {
@@ -270,6 +270,11 @@ function policyForPattern(proposedChange: string): string {
   return "POL-SLA-007";
 }
 
+function parsePatternMinutes(value: string): number | null {
+  const match = /(\d+)\s*min/i.exec(value);
+  return match?.[1] ? Number(match[1]) : null;
+}
+
 function nextFundingAuditId(audit: LiquidityState["fundingAudit"]): string {
   let max = 1000;
   for (const entry of audit) {
@@ -284,12 +289,12 @@ function hashAuditEntry(seed: string): string {
   return `${hex.slice(0, 12)}...${hex.slice(-12)}`;
 }
 
-const DRAFT_IDS = new Set(
-  COPILOT_CASES.flatMap((entry) => entry.drafts.map((draft) => draft.id)),
-);
-
-function assertDraft(draftId: string): void {
-  if (!DRAFT_IDS.has(draftId)) {
+function assertDraft(state: ReconciliationState, draftId: string): void {
+  const known = state.breakQueue.some(
+    (item) =>
+      draftId === `inquiry-${item.id}` || draftId === `escalation-${item.id}`,
+  );
+  if (!known) {
     throw new WorkspaceActionError(404, `Draft ${draftId} was not found.`);
   }
 }
@@ -315,7 +320,7 @@ export async function readWorkspaceState(
     return readDomainWorkspace("risk", buildRiskSeed());
   }
   if (workspace === "liquidity") {
-    return getOrSeedWorkspace("liquidity", buildLiquiditySeed());
+    return readDomainWorkspace("liquidity", buildLiquiditySeed());
   }
   if (workspace === "reconciliation") {
     return readDomainWorkspace("reconciliation", buildReconciliationSeed());
@@ -671,6 +676,25 @@ async function runSettlementsAction(
 
     case "patterns.setStatus": {
       const { id, status } = parse(patternStatusPayload, payload);
+      const existing = await readDomainWorkspace("settlements", buildSettlementsSeed());
+      const candidate = existing.state.patternTags.find((entry) => entry.id === id);
+      if (!candidate) {
+        throw new WorkspaceActionError(404, `Pattern tag ${id} was not found.`);
+      }
+      if (candidate.status !== "proposed") {
+        throw new WorkspaceActionError(409, `Pattern tag ${id} is already ${candidate.status}.`);
+      }
+      const proposedMinutes = parsePatternMinutes(candidate.proposedValue);
+      if (
+        status === "applied" &&
+        candidate.proposedChange === "Matching tolerance" &&
+        proposedMinutes === null
+      ) {
+        throw new WorkspaceActionError(
+          400,
+          `Pattern tag ${id} has no valid tolerance in minutes.`,
+        );
+      }
       const snapshot = await mutateDomainWorkspace("settlements", buildSettlementsSeed(), (state) => {
         const tag = state.patternTags.find((entry) => entry.id === id);
         if (!tag) {
@@ -680,17 +704,96 @@ async function runSettlementsAction(
         return state;
       });
       const tag = snapshot.state.patternTags.find((entry) => entry.id === id);
-      if (tag && (status === "applied" || status === "rejected")) {
+      if (!tag) return snapshot;
+
+      if (status === "rejected") {
         await mutateDomainWorkspace("risk", buildRiskSeed(), (risk) => {
           appendAuditEvent(risk, {
             actor: actor.email,
-            action: `${status === "applied" ? "Applied" : "Rejected"} pattern feedback ${id} (${tag.proposedChange})`,
+            action: `Rejected pattern feedback ${id} (${tag.proposedChange}). No rule change.`,
             resource: `${id} / ${tag.counterparty}`,
             policyId: policyForPattern(tag.proposedChange),
             approverId: actor.approverId,
             citationIds: [id],
           });
           return risk;
+        });
+        return snapshot;
+      }
+
+      let ruleSummary = `applied ${tag.proposedChange}`;
+      let auditPolicyId = policyForPattern(tag.proposedChange);
+      await mutateDomainWorkspace("risk", buildRiskSeed(), (risk) => {
+        if (tag.proposedChange === "Matching tolerance" && proposedMinutes !== null) {
+          const tier = risk.counterpartyTiers.find(
+            (entry) => entry.counterparty === tag.counterparty,
+          );
+          if (tier) {
+            tier.slaMinutes = proposedMinutes;
+          } else {
+            risk.counterpartyTiers.push({
+              counterparty: tag.counterparty,
+              tier: "Tier 3",
+              slaMinutes: proposedMinutes,
+              concentrationPct: 0,
+              secondCheck: false,
+            });
+          }
+          ruleSummary = `set ${tag.counterparty} tolerance to ${proposedMinutes} min in POL-TIER-004`;
+        } else if (tag.proposedChange === "Alert suppression rule") {
+          const policyId = `POL-PAT-${id.replace(/^PAT-/, "")}`;
+          const rule = risk.policies.find((entry) => entry.policyId === policyId);
+          if (rule) {
+            rule.current = tag.currentValue;
+            rule.threshold = tag.proposedValue;
+            rule.status = "active";
+          } else {
+            risk.policies.push({
+              policyId,
+              name: `Alert suppression — ${tag.counterparty}`,
+              category: "SLA Threshold",
+              scope: `${tag.counterparty} / ${tag.rail}`,
+              threshold: tag.proposedValue,
+              current: tag.currentValue,
+              limitBreachPct: 0,
+              ruleTarget: `Suppress alerts per pattern ${id}`,
+              modelFeature: "minutes_to_cutoff",
+              status: "active",
+            });
+          }
+          ruleSummary = `set alert suppression rule ${policyId} to "${tag.proposedValue}"`;
+          auditPolicyId = policyId;
+        }
+        appendAuditEvent(risk, {
+          actor: actor.email,
+          action: `Applied pattern feedback ${id} (${tag.proposedChange}): ${ruleSummary}`,
+          resource: `${id} / ${tag.counterparty}`,
+          policyId: auditPolicyId,
+          approverId: actor.approverId,
+          citationIds: [id],
+        });
+        return risk;
+      });
+
+      if (tag.proposedChange === "Retraining dataset") {
+        await mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (recon) => {
+          let max = 0;
+          for (const entry of recon.retrainingCandidates) {
+            const match = /^RET-(\d+)$/.exec(entry.id);
+            if (match?.[1]) max = Math.max(max, Number(match[1]));
+          }
+          const change = `${tag.proposedValue} for ${tag.counterparty} (${tag.rail})`;
+          if (!recon.retrainingCandidates.some((entry) => entry.change === change)) {
+            recon.retrainingCandidates.push({
+              id: `RET-${String(max + 1).padStart(2, "0")}`,
+              model: "Reference fuzzy-match scorer",
+              change,
+              samples: Math.max(tag.occurrences, 1),
+              expectedImpact: `Pattern tag ${tag.id}: ${tag.patternType}`,
+              status: "queued",
+            });
+          }
+          return recon;
         });
       }
       return snapshot;
@@ -1027,7 +1130,7 @@ async function runLiquidityAction(
   switch (action) {
     case "funding.decide": {
       const { id, decision } = parse(fundingDecisionPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const option = state.funding.find((entry) => entry.id === id);
         if (!option) {
           throw new WorkspaceActionError(404, `Funding instruction ${id} was not found.`);
@@ -1064,7 +1167,7 @@ async function runLiquidityAction(
 
     case "bcbs.breach.setStatus": {
       const { id, status } = parse(acknowledgementPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const breach = state.bcbsBreaches.find((entry) => entry.id === id);
         if (!breach) {
           throw new WorkspaceActionError(404, `BCBS breach ${id} was not found.`);
@@ -1076,7 +1179,7 @@ async function runLiquidityAction(
 
     case "bcbs.resubmission.setStatus": {
       const { id, status } = parse(resubmissionStatusPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const resubmission = state.bcbsResubmissions.find((entry) => entry.id === id);
         if (!resubmission) {
           throw new WorkspaceActionError(404, `Resubmission ${id} was not found.`);
@@ -1088,7 +1191,7 @@ async function runLiquidityAction(
 
     case "anomalies.setStatus": {
       const { id, status } = parse(acknowledgementPayload, payload);
-      return mutateWorkspace("liquidity", buildLiquiditySeed(), (state) => {
+      return mutateDomainWorkspace("liquidity", buildLiquiditySeed(), (state) => {
         const anomaly = state.anomalies.find((entry) => entry.id === id);
         if (!anomaly) {
           throw new WorkspaceActionError(404, `Anomaly ${id} was not found.`);
@@ -1205,26 +1308,52 @@ async function runReconciliationAction(
         feedbackRecordPayload,
         payload,
       );
-      return mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (state) => {
-        if (!state.breakQueue.some((entry) => entry.id === breakId)) {
-          throw new WorkspaceActionError(404, `Break ${breakId} was not found.`);
-        }
-        state.decisions = [
-          {
-            id: nextDecisionId(state.decisions),
-            breakId,
-            modelSuggestion,
-            analystDecision,
-            outcome,
-            analyst: actor.label,
-            timestampUtc: formatUtcTime(),
-            note: note?.trim() || "No extra note.",
-          },
-          ...state.decisions,
-        ];
-        state.feedbackCaptured += 1;
-        return state;
-      });
+      const snapshot = await mutateDomainWorkspace(
+        "reconciliation",
+        buildReconciliationSeed(),
+        (state) => {
+          if (!state.breakQueue.some((entry) => entry.id === breakId)) {
+            throw new WorkspaceActionError(404, `Break ${breakId} was not found.`);
+          }
+          state.decisions = [
+            {
+              id: nextDecisionId(state.decisions),
+              breakId,
+              modelSuggestion,
+              analystDecision,
+              outcome,
+              analyst: actor.label,
+              timestampUtc: formatUtcTime(),
+              note: note?.trim() || "No extra note.",
+            },
+            ...state.decisions,
+          ];
+          state.feedbackCaptured += 1;
+          return state;
+        },
+      );
+      const recorded = snapshot.state.decisions[0];
+      const feedbackDecision =
+        outcome === "rejected"
+          ? "FALSE_POSITIVE"
+          : outcome === "modified"
+            ? "BREAK_OVERRIDE"
+            : "MANUAL_MATCH_APPROVED";
+      try {
+        await publishOperatorFeedback({
+          feedbackId: recorded?.id ?? `DEC-${Date.now()}`,
+          caseId: breakId,
+          actorId: actor.id,
+          decision: feedbackDecision,
+          notes: `Outcome: ${outcome}. Analyst: ${analystDecision}.${note?.trim() ? ` Note: ${note.trim()}` : ""}`,
+        });
+      } catch (error) {
+        console.warn(
+          "[feedback] saved feedback, but could not publish the Kafka event:",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      return snapshot;
     }
 
     case "retraining.approve": {
@@ -1247,8 +1376,8 @@ async function runReconciliationAction(
 
     case "copilot.saveDraft": {
       const { draftId, body } = parse(draftPayload, payload);
-      assertDraft(draftId);
       return mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (state) => {
+        assertDraft(state, draftId);
         state.draftEdits = { ...state.draftEdits, [draftId]: body };
         return state;
       });
@@ -1256,8 +1385,8 @@ async function runReconciliationAction(
 
     case "copilot.sendDraft": {
       const { draftId, body } = parse(draftPayload, payload);
-      assertDraft(draftId);
       return mutateDomainWorkspace("reconciliation", buildReconciliationSeed(), (state) => {
+        assertDraft(state, draftId);
         state.draftEdits = { ...state.draftEdits, [draftId]: body };
         if (!state.sentDraftIds.includes(draftId)) {
           state.sentDraftIds = [...state.sentDraftIds, draftId];

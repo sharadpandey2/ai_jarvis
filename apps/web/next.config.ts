@@ -13,6 +13,13 @@ if (existsSync(rootEnvLocal)) {
 }
 const turbopackRoot = existsSync(join(workspaceRoot, "packages")) ? workspaceRoot : appDir;
 
+// Neon CLI writes Auth and Postgres variables to the repo root .env.local.
+try {
+	process.loadEnvFile(join(workspaceRoot, ".env.local"));
+} catch {
+	// Environment variables may come from the host instead of a local file.
+}
+
 const nextConfig: NextConfig = {
 	allowedDevOrigins: ["localhost", "127.0.0.1"],
 	typedRoutes: true,
