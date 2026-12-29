@@ -1603,7 +1603,15 @@ async function writeReconciliationState(
          reason_code, category, status, assigned_to, priority, resolution_notes, resolved_at,
          due_at, sort_order, priority_label, bank, ledger_ref, bank_ref, source, counterparty,
          age_minutes, cutoff_utc, sla_minutes, confidence, summary)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+       ON CONFLICT (break_id) DO UPDATE SET
+         status = EXCLUDED.status,
+         priority = EXCLUDED.priority,
+         priority_label = EXCLUDED.priority_label,
+         resolution_notes = EXCLUDED.resolution_notes,
+         resolved_at = EXCLUDED.resolved_at,
+         summary = EXCLUDED.summary,
+         updated_at = now()`,
       [
         item.id,
         null,
@@ -1635,6 +1643,24 @@ async function writeReconciliationState(
       ],
     );
   }
+  // Keep alert_cases status in step with the synced ALERT-% breaks.
+  await client.query(`
+    UPDATE alert_cases ac
+    SET status = mapped.status, updated_at = now()
+    FROM (
+      SELECT 'ALERT-' || a.case_id AS break_id,
+             CASE rb.status
+               WHEN 'open' THEN 'OPEN'
+               WHEN 'suppressed' THEN 'SUPPRESSED'
+               WHEN 'resolved' THEN 'RESOLVED'
+               ELSE upper(rb.status)
+             END AS status
+      FROM alert_cases a
+      JOIN reconciliation_breaks rb ON rb.break_id = 'ALERT-' || a.case_id
+    ) mapped
+    WHERE mapped.break_id = 'ALERT-' || ac.case_id
+      AND ac.status IS DISTINCT FROM mapped.status
+  `);
   }
 
   if (!skipResolutions) {
@@ -1754,9 +1780,47 @@ async function readReconciliationState(
   client: PoolClient,
   seed: ReconciliationStateData,
 ): Promise<ReconciliationStateData> {
+  // Copy live alert cases into reconciliation_breaks as triage items.
+  // Existing ALERT-% rows keep their updated status.
+  await client.query(`
+    INSERT INTO reconciliation_breaks
+      (break_id, transaction_id, entity_id, account_id, amount, currency, reason_code,
+       category, status, priority, priority_label, ledger_ref, bank_ref, source, counterparty,
+       age_minutes, sla_minutes, confidence, summary, sort_order)
+    SELECT
+      'ALERT-' || ac.case_id,
+      COALESCE(NULLIF(ac.metadata->>'transactionId', ''), ac.case_id),
+      ac.entity_id,
+      NULL,
+      COALESCE(ct.amount, 0),
+      ct.currency,
+      ac.category,
+      ac.category,
+      CASE
+        WHEN ac.status = 'OPEN' THEN 'open'
+        WHEN ac.status IN ('CLOSED', 'RESOLVED') THEN 'resolved'
+        ELSE lower(ac.status)
+      END,
+      CASE WHEN ac.severity IN ('CRITICAL', 'HIGH') THEN 1 WHEN ac.severity = 'MEDIUM' THEN 2 ELSE 3 END,
+      CASE WHEN ac.severity IN ('CRITICAL', 'HIGH') THEN 'P1' WHEN ac.severity = 'MEDIUM' THEN 'P2' ELSE 'P3' END,
+      COALESCE(NULLIF(ac.metadata->>'transactionId', ''), ac.case_id),
+      ac.case_id,
+      'Kafka alert case',
+      ct.counterparty,
+      FLOOR(EXTRACT(EPOCH FROM (now() - ac.created_at)) / 60)::int,
+      0,
+      COALESCE(ROUND((ac.metadata->>'normalizedRisk')::double precision * 100), 0)::int,
+      ac.summary,
+      0
+    FROM alert_cases ac
+    LEFT JOIN cash_transactions ct ON ct.transaction_id = ac.metadata->>'transactionId'
+    ON CONFLICT (break_id) DO UPDATE SET
+      ledger_ref = EXCLUDED.ledger_ref,
+      counterparty = EXCLUDED.counterparty
+  `);
   const breakRows = (
     await client.query(
-      "SELECT * FROM reconciliation_breaks WHERE break_id LIKE 'BRK-%' ORDER BY sort_order NULLS LAST, break_id",
+      "SELECT * FROM reconciliation_breaks WHERE break_id LIKE 'BRK-%' OR break_id LIKE 'ALERT-%' ORDER BY sort_order NULLS LAST, break_id",
     )
   ).rows;
   const resolutionRows = (

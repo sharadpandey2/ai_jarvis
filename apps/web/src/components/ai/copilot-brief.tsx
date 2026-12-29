@@ -2,20 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BrainCircuit } from "lucide-react";
-import { useWorkspaceState } from "@/hooks/use-workspace-state";
-import { buildCopilotMetrics } from "@/lib/copilot-metrics";
-import {
-  TREASURY_ROLES,
-  readStoredRole,
-  type TreasuryRoleId,
-} from "@/lib/role-access";
-import {
-  buildReconciliationSeed,
-  buildRiskSeed,
-  buildSettlementsSeed,
-  emptyLiquidityState,
-  type WorkspaceKey,
-} from "@/lib/workspace-model";
 
 interface CopilotCitation {
   sop_id: string;
@@ -38,6 +24,7 @@ interface CopilotResult {
   model_name: string;
   guardrail_passed: boolean;
   latency_ms: number;
+  context_metrics?: Record<string, number>;
 }
 
 interface RecentBriefing {
@@ -49,41 +36,53 @@ interface RecentBriefing {
   created_at: string;
 }
 
-function seedForRole(role: TreasuryRoleId): unknown {
-  switch (role) {
-    case "liquidity-manager":
-      return emptyLiquidityState();
-    case "recon-analyst":
-      return buildReconciliationSeed();
-    case "settlements-specialist":
-      return buildSettlementsSeed();
-    case "risk-controller":
-      return buildRiskSeed();
-  }
+interface LiveContext {
+  role: string;
+  workspace: string;
+  metrics: Record<string, number>;
+  source: string;
 }
 
 export function CopilotBrief() {
-  const [role, setRole] = useState<TreasuryRoleId>("liquidity-manager");
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CopilotResult | null>(null);
   const [history, setHistory] = useState<RecentBriefing[]>([]);
+  const [context, setContext] = useState<LiveContext | null>(null);
+  const [contextError, setContextError] = useState<string | null>(null);
+  const [contextLoading, setContextLoading] = useState(true);
 
-  useEffect(() => {
-    const stored = readStoredRole();
-    if (stored) setRole(stored);
+  const loadContext = useCallback(async () => {
+    try {
+      const response = await fetch("/api/copilot/context", { cache: "no-store" });
+      const data = (await response.json()) as LiveContext | { error?: string };
+      if (!response.ok || !("metrics" in data)) {
+        throw new Error(
+          "error" in data && data.error
+            ? data.error
+            : "Could not load live co-pilot data.",
+        );
+      }
+      setContext(data);
+      setContextError(null);
+    } catch (caught) {
+      setContextError(
+        caught instanceof Error ? caught.message : "Could not load live co-pilot data.",
+      );
+    } finally {
+      setContextLoading(false);
+    }
   }, []);
 
-  const workspace = TREASURY_ROLES[role].workspace as WorkspaceKey;
-  const fallback = useMemo(() => seedForRole(role), [role]);
-  const { state } = useWorkspaceState<unknown>(workspace, fallback);
-  const metrics = useMemo(() => buildCopilotMetrics(role, state), [role, state]);
-  const metricEntries = useMemo(() => Object.entries(metrics), [metrics]);
+  const metricEntries = useMemo(
+    () => Object.entries(context?.metrics ?? {}),
+    [context],
+  );
 
   const loadHistory = useCallback(async () => {
     try {
-      const response = await fetch("/api/copilot/briefings", { cache: "no-store" });
+      const response = await fetch("/api/copilot/briefing", { cache: "no-store" });
       if (!response.ok) return;
       const data = (await response.json()) as { briefings?: RecentBriefing[] };
       setHistory(Array.isArray(data.briefings) ? data.briefings.slice(0, 5) : []);
@@ -93,8 +92,9 @@ export function CopilotBrief() {
   }, []);
 
   useEffect(() => {
+    void loadContext();
     void loadHistory();
-  }, [loadHistory, role]);
+  }, [loadContext, loadHistory]);
 
   const ask = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
@@ -107,7 +107,7 @@ export function CopilotBrief() {
         const response = await fetch("/api/copilot/briefing", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query, context_metrics: metrics }),
+          body: JSON.stringify({ query }),
         });
         const data = (await response.json()) as CopilotResult | { error?: string };
         if (!response.ok || !("briefing" in data)) {
@@ -118,6 +118,13 @@ export function CopilotBrief() {
           );
         }
         setResult(data);
+        if (data.context_metrics) {
+          setContext((prev) =>
+            prev
+              ? { ...prev, metrics: data.context_metrics ?? prev.metrics }
+              : prev,
+          );
+        }
         setQuestion("");
         void loadHistory();
       } catch (caught) {
@@ -128,7 +135,7 @@ export function CopilotBrief() {
         setAsking(false);
       }
     },
-    [asking, loadHistory, metrics, question],
+    [asking, loadHistory, question],
   );
 
   return (
@@ -140,15 +147,27 @@ export function CopilotBrief() {
         </h2>
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Read-only. Answers use only SOP text and the workspace numbers below.
+        Read-only. Answers use only SOP text and live data from the shared database.
       </p>
 
       <div className="mt-3">
         <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-          Current workspace metrics
+          Live metrics
+          {context ? (
+            <span className="ml-2 font-normal normal-case text-emerald-600">
+              {context.workspace} workspace · live
+            </span>
+          ) : null}
         </p>
+        {contextError ? (
+          <p className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {contextError}
+          </p>
+        ) : null}
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {metricEntries.length > 0 ? (
+          {contextLoading && metricEntries.length === 0 ? (
+            <span className="text-xs text-slate-500">Loading live metrics...</span>
+          ) : metricEntries.length > 0 ? (
             metricEntries.map(([key, value]) => (
               <span
                 key={key}

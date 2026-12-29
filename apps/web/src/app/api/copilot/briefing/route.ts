@@ -4,6 +4,7 @@ import {
   generateCopilotBriefing,
   listRecentCopilotBriefings,
 } from "@Cash-Liquidity/db/copilot";
+import { buildLiveCopilotContext } from "@/lib/copilot-live";
 import { resolveWorkspaceActor } from "@/lib/workspace-actor";
 
 export const dynamic = "force-dynamic";
@@ -41,15 +42,20 @@ export async function POST(request: Request) {
 
   const data = parsed.data;
   try {
+    // Use live server-side metrics, not metrics sent by the browser.
+    const context = await buildLiveCopilotContext(access.actor.role);
     const briefing = await generateCopilotBriefing({
       query: data.query,
-      contextMetrics: data.context_metrics ?? data.contextMetrics ?? {},
+      contextMetrics: context.metrics,
       topK: data.top_k ?? data.topK,
       caseId: data.case_id ?? data.caseId ?? null,
       entityId: data.entity_id ?? data.entityId ?? null,
       userId: access.userId,
     });
-    return NextResponse.json(briefing, { headers: NO_STORE });
+    return NextResponse.json(
+      { ...briefing, context_metrics: context.metrics },
+      { headers: NO_STORE },
+    );
   } catch (error) {
     return copilotErrorResponse(error);
   }

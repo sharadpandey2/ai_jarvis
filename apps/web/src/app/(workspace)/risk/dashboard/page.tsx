@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { ArrowRight, ShieldAlert } from "lucide-react";
 import { StatCard } from "@/components/cards/stat-card";
 import { AppShell } from "@/components/layout/app-shell";
+import { LiveAlertCases } from "@/components/risk/live-alert-cases";
 import { useTreasuryData } from "@/hooks/use-treasury-data";
 import { useWorkspaceState } from "@/hooks/use-workspace-state";
 import { formatCurrencyCompact } from "@/lib/treasury-data";
@@ -91,6 +92,8 @@ export default function RiskDashboardPage() {
             )}
           </div>
         </section>
+
+        <LiveAlertCases />
       </div>
     </AppShell>
   );

@@ -2,8 +2,10 @@ import hashlib
 import math
 import os
 import re
+from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
 from sklearn.ensemble import GradientBoostingRegressor, IsolationForest
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -55,47 +57,162 @@ DEFAULT_SOPS: list[dict[str, str]] = [
 _NUMBER_PATTERN = re.compile(r"(?<![A-Za-z0-9_-])-?\d+(?:\.\d+)?(?![A-Za-z0-9_-])")
 
 
-def _tx_to_vector(tx: Any) -> list[float]:
+FEATURE_NAMES = [
+    "log_amount",
+    "velocity_1h",
+    "counterparty_risk",
+    "hour_sin",
+    "hour_cos",
+    "is_off_hours",
+    "cross_border",
+]
+TAIL_FEATURE_INDICES = (0, 1, 2, 5)
+TAIL_Z_MIDPOINT = 5.2
+TAIL_Z_SLOPE = 1.5
+
+
+def feature_vector(
+    amount: float,
+    velocity_1h: float,
+    counterparty_risk: float,
+    hour_of_day: int,
+    cross_border: bool,
+) -> list[float]:
+    angle = 2.0 * math.pi * hour_of_day / 24.0
     return [
-        math.log1p(max(tx.amount, 0.0)),
-        float(tx.velocity_1h),
-        float(tx.counterparty_risk),
-        math.sin(2.0 * math.pi * tx.hour_of_day / 24.0),
-        1.0 if tx.cross_border else 0.0,
+        math.log1p(max(amount, 0.0)),
+        float(velocity_1h),
+        float(counterparty_risk),
+        math.sin(angle),
+        math.cos(angle),
+        1.0 if (hour_of_day < 6 or hour_of_day >= 21) else 0.0,
+        1.0 if cross_border else 0.0,
     ]
 
 
-def _baseline_transactions() -> np.ndarray:
+def _tx_to_vector(tx: Any) -> list[float]:
+    return feature_vector(
+        tx.amount,
+        tx.velocity_1h,
+        tx.counterparty_risk,
+        tx.hour_of_day,
+        tx.cross_border,
+    )
+
+
+def _baseline_transactions(n: int = 512) -> np.ndarray:
     rng = np.random.default_rng(42)
-    n = 128
-    amounts = rng.lognormal(mean=8.5, sigma=1.1, size=n)
+    amounts = rng.lognormal(mean=8.5, sigma=0.8, size=n)
     velocities = rng.uniform(1.0, 4.0, size=n)
     risks = rng.uniform(0.02, 0.25, size=n)
     hours = rng.integers(8, 19, size=n)
     cross_border = rng.binomial(1, 0.15, size=n)
+    angles = 2.0 * math.pi * hours / 24.0
     return np.column_stack(
         [
             np.log1p(amounts),
             velocities,
             risks,
-            np.sin(2.0 * math.pi * hours / 24.0),
+            np.sin(angles),
+            np.cos(angles),
+            np.zeros(n),
             cross_border,
         ]
     )
 
 
-def detect_anomalies(req: AnomalyPredictRequest) -> AnomalyPredictResponse:
-    """Run Isolation Forest anomaly scoring over transaction features (FR-2)."""
-    tx_matrix = np.array([_tx_to_vector(tx) for tx in req.transactions], dtype=float)
-    baseline = _baseline_transactions()
-    train_matrix = np.vstack([baseline, tx_matrix])
+def _feature_stats(matrix: np.ndarray) -> dict[str, list[float]]:
+    std = matrix.std(axis=0)
+    return {
+        "mean": [float(v) for v in matrix.mean(axis=0)],
+        "std": [float(max(v, 0.05)) for v in std],
+    }
 
-    model = IsolationForest(
-        n_estimators=100,
-        contamination=req.contamination,
+
+class AnomalyDetector:
+    """Isolation Forest plus a calibrated univariate tail guard.
+
+    Isolation Forest finds multivariate outliers, but it saturates far outside
+    the training range (for example 240k and 2.4M land in the same leaf). The
+    tail guard uses the saved training mean/std to keep clear single-feature
+    spikes (large amount, high velocity, high risk, off-hours) above threshold.
+    """
+
+    def __init__(self, iforest: IsolationForest, feature_stats: dict[str, list[float]]):
+        self.iforest = iforest
+        self.feature_stats = feature_stats
+
+    def _iforest_risk(self, matrix: np.ndarray) -> np.ndarray:
+        raw = self.iforest.decision_function(matrix)
+        clamped = np.clip(raw, -20.0, 20.0)
+        return 1.0 / (1.0 + np.exp(16.0 * clamped))
+
+    def _tail_risk(self, matrix: np.ndarray) -> np.ndarray:
+        mean = np.array(self.feature_stats["mean"], dtype=float)
+        std = np.array(self.feature_stats["std"], dtype=float)
+        indices = list(TAIL_FEATURE_INDICES)
+        z = (matrix[:, indices] - mean[indices]) / std[indices]
+        max_z = z.max(axis=1)
+        return 1.0 / (1.0 + np.exp(-TAIL_Z_SLOPE * (max_z - TAIL_Z_MIDPOINT)))
+
+    def risk_scores(self, matrix: np.ndarray) -> np.ndarray:
+        return np.clip(np.maximum(self._iforest_risk(matrix), self._tail_risk(matrix)), 0.0, 1.0)
+
+    def decision_function(self, matrix: np.ndarray) -> np.ndarray:
+        risk = np.clip(self.risk_scores(matrix), 1e-9, 1.0 - 1e-9)
+        return -np.log(risk / (1.0 - risk)) / 16.0
+
+    def predict(self, matrix: np.ndarray) -> np.ndarray:
+        return np.where(self.risk_scores(matrix) >= 0.5, -1, 1)
+
+
+def new_anomaly_model(contamination: float = 0.04) -> AnomalyDetector:
+    train_matrix = _baseline_transactions()
+    iforest = IsolationForest(
+        n_estimators=200,
+        contamination=contamination,
         random_state=42,
-    )
-    model.fit(train_matrix)
+    ).fit(train_matrix)
+    return AnomalyDetector(iforest, _feature_stats(train_matrix))
+
+
+def anomaly_model_path() -> Path:
+    configured = os.getenv("ML_ANOMALY_MODEL_PATH")
+    if configured:
+        return Path(configured)
+    return Path(__file__).resolve().parent.parent / "artifacts" / "anomaly_model.joblib"
+
+
+_cached_model: AnomalyDetector | None = None
+_cached_model_mtime: float | None = None
+
+
+def _load_anomaly_model() -> AnomalyDetector:
+    global _cached_model, _cached_model_mtime
+    path = anomaly_model_path()
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        if _cached_model is None:
+            _cached_model = new_anomaly_model()
+        return _cached_model
+    if _cached_model is None or _cached_model_mtime != mtime:
+        loaded = joblib.load(path)
+        model = loaded.get("model") if isinstance(loaded, dict) else loaded
+        if isinstance(model, IsolationForest):
+            stats = loaded.get("feature_stats") if isinstance(loaded, dict) else None
+            model = AnomalyDetector(model, stats or _feature_stats(_baseline_transactions()))
+        if not isinstance(model, AnomalyDetector):
+            raise ValueError(f"Invalid anomaly model artifact: {path}")
+        _cached_model = model
+        _cached_model_mtime = mtime
+    return _cached_model
+
+
+def detect_anomalies(req: AnomalyPredictRequest) -> AnomalyPredictResponse:
+    """Score transactions with the saved Isolation Forest model (FR-2)."""
+    tx_matrix = np.array([_tx_to_vector(tx) for tx in req.transactions], dtype=float)
+    model = _load_anomaly_model()
 
     preds = model.predict(tx_matrix)
     scores = model.decision_function(tx_matrix)
@@ -108,8 +225,12 @@ def detect_anomalies(req: AnomalyPredictRequest) -> AnomalyPredictResponse:
         if is_anomaly:
             anomaly_count += 1
         raw_score = float(scores[idx])
-        # Map decision_function (typically [-0.5, 0.5]) to [0, 1] risk where higher = riskier.
-        normalized_risk = float(np.clip(0.5 - raw_score, 0.0, 1.0))
+        # AnomalyDetector.decision_function() already combines the Isolation Forest
+        # score and the saved feature-tail guard, and inverts the same logistic curve.
+        clamped_score = float(np.clip(raw_score, -20.0, 20.0))
+        normalized_risk = float(
+            np.clip(1.0 / (1.0 + math.exp(16.0 * clamped_score)), 0.0, 1.0)
+        )
 
         reasons: list[str] = []
         if tx.amount >= 250_000:

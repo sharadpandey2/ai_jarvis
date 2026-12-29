@@ -483,6 +483,37 @@ export async function generateCopilotBriefing(input: CopilotBriefingInput): Prom
   };
 }
 
+/**
+ * Live pipeline counts for the co-pilot context, read from Postgres.
+ *
+ * Uses the lazy pool above, so this module can load during Next.js build
+ * without DATABASE_URL.
+ */
+export async function readLiveCopilotMetrics(): Promise<Record<string, number>> {
+  const pool = getPool();
+  const [transactions, anomalies, cases, runs, threshold] = await Promise.all([
+    pool.query<{ count: number }>("SELECT COUNT(*)::int AS count FROM cash_transactions"),
+    pool.query<{ count: number }>(
+      "SELECT COUNT(*)::int AS count FROM anomaly_assessments WHERE is_anomaly = true",
+    ),
+    pool.query<{ count: number }>(
+      "SELECT COUNT(*)::int AS count FROM alert_cases WHERE status = 'OPEN'",
+    ),
+    pool.query<{ count: number }>("SELECT COUNT(*)::int AS count FROM ml_scoring_runs"),
+    pool.query<{ value: string | number }>(
+      "SELECT value FROM model_thresholds WHERE key = 'anomaly_threshold'",
+    ),
+  ]);
+  const thresholdValue = Number(threshold.rows[0]?.value);
+  return {
+    live_transactions: Number(transactions.rows[0]?.count ?? 0),
+    live_anomalies: Number(anomalies.rows[0]?.count ?? 0),
+    open_alert_cases: Number(cases.rows[0]?.count ?? 0),
+    ml_scoring_runs: Number(runs.rows[0]?.count ?? 0),
+    anomaly_threshold: Number.isFinite(thresholdValue) ? thresholdValue : 0.7,
+  };
+}
+
 interface RecentBriefingRow {
   briefing_id: string;
   query: string;
