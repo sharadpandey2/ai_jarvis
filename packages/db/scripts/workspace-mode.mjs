@@ -7,11 +7,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 dotenv.config({ path: path.join(repoRoot, ".env.local") });
 
 const [workspace, mode] = process.argv.slice(2);
-const workspaces = new Set(["settlements", "reconciliation", "risk"]);
+const workspaces = new Set(["settlements", "reconciliation", "risk", "liquidity"]);
 const modes = new Set(["domain", "legacy"]);
 
 if (!workspaces.has(workspace) || !modes.has(mode)) {
-  console.error("Usage: node scripts/workspace-mode.mjs <settlements|reconciliation|risk> <domain|legacy>");
+  console.error("Usage: node scripts/workspace-mode.mjs <settlements|reconciliation|risk|liquidity> <domain|legacy>");
   process.exit(1);
 }
 

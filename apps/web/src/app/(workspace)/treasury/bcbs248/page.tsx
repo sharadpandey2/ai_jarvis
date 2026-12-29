@@ -6,18 +6,17 @@ import { toast } from "sonner";
 import { StatCard } from "@/components/cards/stat-card";
 import { AppShell } from "@/components/layout/app-shell";
 import {
-  BCBS248_METRICS,
   type BcbsBreachStatus,
   type BcbsResubmissionStatus,
   type BcbsStatus,
 } from "@/features/treasury/data";
 import { useTreasuryData } from "@/hooks/use-treasury-data";
 import { useWorkspaceState } from "@/hooks/use-workspace-state";
-import { buildLiquiditySeed } from "@/lib/workspace-model";
+import { emptyLiquidityState } from "@/lib/workspace-model";
 
 type BcbsView = "metrics" | "breaches" | "resubmissions";
 
-const INITIAL_STATE = buildLiquiditySeed();
+const INITIAL_STATE = emptyLiquidityState();
 
 const VIEW_LABEL: Record<BcbsView, string> = {
   metrics: "Metrics",
@@ -71,17 +70,19 @@ function downloadCsv(filename: string, header: string[], rows: Array<Array<strin
 
 export default function TreasuryBcbs248Page() {
   const { usingSampleData, gatewayOnline, totals } = useTreasuryData();
-  const { state, apply } = useWorkspaceState("liquidity", INITIAL_STATE);
+  const { state, apply, loading, error } = useWorkspaceState("liquidity", INITIAL_STATE);
   const breaches = state.bcbsBreaches;
   const resubmissions = state.bcbsResubmissions;
+  const metrics = state.bcbsMetrics;
   const [view, setView] = useState<BcbsView>("metrics");
 
-  const withinLimit = BCBS248_METRICS.filter((m) => m.status === "within_limit").length;
+  const withinLimit = metrics.filter((m) => m.status === "within_limit").length;
   const openBreaches = breaches.filter((b) => b.status !== "acknowledged").length;
   const openResubmissions = resubmissions.filter((r) => r.status === "flagged").length;
-  const peakUtilization = Math.max(
-    ...BCBS248_METRICS.map((m) => m.utilizationPct ?? 0),
-  );
+  const peakUtilization =
+    metrics.length > 0
+      ? Math.max(...metrics.map((m) => m.utilizationPct ?? 0))
+      : 0;
 
   const exportRows = useMemo(() => {
     if (view === "metrics") {
@@ -97,7 +98,7 @@ export default function TreasuryBcbs248Page() {
           "Status",
           "Updated UTC",
         ],
-        rows: BCBS248_METRICS.map((m) => [
+        rows: metrics.map((m) => [
           m.id,
           m.metric,
           m.definition,
@@ -159,7 +160,7 @@ export default function TreasuryBcbs248Page() {
         r.status,
       ]),
     };
-  }, [view, breaches, resubmissions]);
+  }, [view, breaches, resubmissions, metrics]);
 
   const handleExport = () => {
     downloadCsv(exportRows.filename, exportRows.header, exportRows.rows);
@@ -196,10 +197,20 @@ export default function TreasuryBcbs248Page() {
       openExceptionsCount={totals.openExceptions}
     >
       <div className="mx-auto max-w-7xl space-y-6">
+        {loading && (
+          <p className="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs text-slate-600">
+            Loading BCBS 248 data from the database...
+          </p>
+        )}
+        {error && (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {error}
+          </p>
+        )}
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Metrics Within Limit"
-            value={`${withinLimit}/${BCBS248_METRICS.length}`}
+            value={`${withinLimit}/${metrics.length}`}
             tone="text-emerald-700"
           />
           <StatCard
@@ -271,7 +282,7 @@ export default function TreasuryBcbs248Page() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-sky-100/70">
-                  {BCBS248_METRICS.map((m) => (
+                  {metrics.map((m) => (
                     <tr key={m.id} className="hover:bg-sky-50/60">
                       <td className="px-4 py-3 font-mono font-medium text-slate-900">
                         {m.id}

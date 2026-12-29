@@ -32,15 +32,22 @@ import {
 } from "@/features/risk/governance-data";
 import {
   BCBS248_BREACHES,
+  BCBS248_METRICS,
   BCBS248_RESUBMISSIONS,
+  FORECAST_SERIES,
   INITIAL_FUNDING,
   INITIAL_FUNDING_AUDIT,
   LIQUIDITY_ANOMALIES,
+  POSITION_LADDER,
+  STRESS_SCENARIOS,
   type BcbsBreach,
+  type BcbsMetric,
   type BcbsResubmission,
   type FundingAuditEntry,
   type FundingOption,
   type LiquidityAnomaly,
+  type PositionLadderRow,
+  type StressScenario,
 } from "@/features/treasury/data";
 import {
   CORRIDOR_SWEEPS,
@@ -63,7 +70,7 @@ import {
 } from "@/features/reconciliation/data";
 import { SAMPLE_EXCEPTIONS } from "@/lib/treasury-data";
 import { WORKFLOW_NOTIFICATIONS } from "@/features/workflows/data";
-import type { TreasuryException } from "@/types/treasury";
+import type { IntradayPoint, TreasuryException } from "@/types/treasury";
 
 export type WorkspaceKey =
   | "settlements"
@@ -131,6 +138,10 @@ export interface LiquidityState {
   bcbsBreaches: BcbsBreach[];
   bcbsResubmissions: BcbsResubmission[];
   anomalies: LiquidityAnomaly[];
+  bcbsMetrics: BcbsMetric[];
+  positionLadder: PositionLadderRow[];
+  forecastSeries: IntradayPoint[];
+  stressScenarios: StressScenario[];
 }
 
 export type ResolutionAction =
@@ -258,6 +269,24 @@ export function buildLiquiditySeed(): LiquidityState {
     bcbsBreaches: clone(BCBS248_BREACHES),
     bcbsResubmissions: clone(BCBS248_RESUBMISSIONS),
     anomalies: clone(LIQUIDITY_ANOMALIES),
+    bcbsMetrics: clone(BCBS248_METRICS),
+    positionLadder: clone(POSITION_LADDER),
+    forecastSeries: clone(FORECAST_SERIES),
+    stressScenarios: clone(STRESS_SCENARIOS),
+  };
+}
+
+export function emptyLiquidityState(): LiquidityState {
+  return {
+    funding: [],
+    fundingAudit: [],
+    bcbsBreaches: [],
+    bcbsResubmissions: [],
+    anomalies: [],
+    bcbsMetrics: [],
+    positionLadder: [],
+    forecastSeries: [],
+    stressScenarios: [],
   };
 }
 
