@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { syncAlertCasesToReconciliationBreaks } from "@Cash-Liquidity/db";
+import { syncAlertCasesToReconciliationBreaks } from "@Cash-Liquidity/db/alert-bridge";
 
 export const dynamic = "force-dynamic";
 
